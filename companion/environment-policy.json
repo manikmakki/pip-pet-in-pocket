@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "history_seconds": 300,
+  "sample_seconds": 1,
+  "calibration_seconds": 30,
+  "revalidation_seconds": 10,
+  "light_change": 0.22,
+  "light_persistence_seconds": 8,
+  "light_rearm_stable_seconds": 30,
+  "light_reference_seconds": 30,
+  "motion_peak_g": 0.22,
+  "motion_jolt_g": 0.9,
+  "motion_orientation_delta": 0.25,
+  "motion_persistence_seconds": 1,
+  "motion_evidence_gap_seconds": 0.6,
+  "motion_settle_seconds": 20,
+  "motion_still_g": 0.08
+}

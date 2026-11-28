@@ -1,0 +1,166 @@
+#include "face.hpp"
+#include <cassert>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace companion;
+static void advance(Face &face, double from, double to) {
+    for (double t = from; t < to; t += 1. / 120)
+        face.update(t, 1. / 120);
+}
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    Clip clip;
+    assert(clip.load(argv[1]));
+    assert(clip.name == "hello");
+    assert(std::abs(clip.duration - 2.2) < 1e-6);
+    assert(clip.at(.18).eyes[0].height > 130);
+    assert(clip.at(.09).eyes[0].height > 112 && clip.at(.09).eyes[0].height < 132);
+    assert(clip.at(100).eyes[0].height == 112);
+    Face face;
+    face.idle(0);
+    face.update(0, 0);
+    face.setExpression("surprised", 0, 5);
+    face.update(.01, .01);
+    assert(face.pose().eyes[0].height > 112 && face.pose().eyes[0].height < 132);
+    auto before = face.pose();
+    face.setExpression("happy", .01, 5);
+    assert(face.pose().eyes[0].height ==
+           before.eyes[0].height); // Retargeting preserves the current pose.
+    advance(face, .02, .5);
+    assert(face.pose().eyes[0].bottom > .3);
+    face.blink(.5);
+    face.update(.565, .008);
+    assert(face.pose().eyes[0].height < 6);
+    advance(face, .57, .8);
+    assert(face.pose().eyes[0].height > 95);
+    face.touch(true, 450, 70, 1);
+    advance(face, 1, 1.3);
+    assert(face.gazeX > .6 && face.gazeY < -.4);
+    face.touch(false, 450, 70, 1.3);
+    assert(face.currentExpression == "happy" && face.taps == 1);
+    face.touch(true, 200, 100, 2);
+    face.touch(true, 330, 100, 2.2);
+    assert(face.pets == 1 && face.currentExpression == "content");
+    face.touch(false, 330, 100, 2.3);
+    face.touch(true, 240, 160, 4);
+    advance(face, 4, 5.1);
+    assert(face.pets >= 2);
+    face.touch(false, 240, 160, 5.1);
+    face.touch(true, 240, 160, 6);
+    face.touch(false, 240, 160, 6.1);
+    face.touch(true, 240, 160, 6.2);
+    assert(face.currentExpression == "playful");
+    face.touch(false, 240, 160, 6.3);
+    face.play(&clip, 7);
+    face.update(7.18, .01);
+    assert(face.currentExpression == "clip:hello");
+    face.touch(true, 80, 80, 7.2);
+    assert(face.currentExpression == "curious"); // Touch interrupts authored tracks.
+    face.touch(false, 80, 80, 7.3);
+    face.idle(8);
+    advance(face, 8, 90);
+    assert(face.currentExpression == "sleepy");
+    Renderer renderer;
+    std::vector<uint32_t> pixels;
+    for (const auto &name : expressions()) {
+        auto p = expression(name);
+        assert(finite(p));
+        renderer.draw(p, 1, -1, 0, pixels);
+        assert(pixels.size() == Width * Height);
+        size_t bright = 0;
+        for (auto pixel : pixels) {
+            assert((pixel & 0xff000000) == 0);
+            bright += (pixel & 0xff00) > 0x6000;
+        }
+        assert(bright > 200 && bright < Width * Height / 2);
+    }
+    // Render a long deterministic interaction stream, including repeated interruptions.
+    Face stress;
+    stress.idle(0);
+    for (int i = 0; i < 12000; i++) {
+        double t = i / 120.;
+        if (i % 197 == 0)
+            stress.setExpression(expressions()[(i / 197) % expressions().size()], t, .8);
+        if (i % 53 == 0)
+            stress.touch(true, float(i % 480), float(i % 320), t);
+        if (i % 53 == 22)
+            stress.touch(false, 0, 0, t);
+        stress.update(t, 1. / 120);
+        assert(finite(stress.pose()));
+        if (i % 120 == 0)
+            renderer.draw(stress.pose(), stress.gazeX, stress.gazeY, t, pixels);
+    }
+    Face tour;
+    tour.idle(10);
+    tour.setShowcase(true, 10);
+    tour.update(10, .01);
+    assert(tour.currentExpression == "neutral");
+    tour.update(16.6, .01);
+    assert(tour.currentExpression == "curious");
+    tour.touch(true, 240, 160, 17);
+    tour.update(24, .01);
+    assert(tour.currentExpression == "content"); // Holding takes priority over the tour.
+    tour.touch(false, 240, 160, 24);
+    tour.update(28, .01);
+    assert(tour.currentExpression != "happy"); // Tour stays paused after release.
+    tour.update(29.1, .01);
+    assert(tour.currentExpression == "happy");
+    tour.idle(30);
+    assert(tour.status(30).find("\"showcase\":false") != std::string::npos);
+    Face continuity;
+    continuity.idle(10);
+    continuity.setBaseline("content", 10);
+    continuity.update(10, .01);
+    assert(continuity.currentExpression == "content");
+    continuity.touch(true, 120, 80, 11);
+    assert(!continuity.offer("happy", 2, 0, 0, 11.1));
+    auto events = continuity.takeEvents();
+    assert(events.size() == 1 && events[0].kind == "contact" && events[0].physical);
+    continuity.touch(true, 300, 80, 11.3);
+    assert(continuity.takeEvents().empty()); // Motion is not remembered as another encounter.
+    continuity.touch(false, 300, 80, 11.8);
+    events = continuity.takeEvents();
+    assert(events.size() == 1 && events[0].kind == "stroke" && events[0].travel >= 180);
+    assert(!continuity.offerGreeting(&clip, 12));
+    continuity.update(16, .01);
+    const auto beforeOffer =
+        continuity.status(16).substr(continuity.status(16).find("\"idle_seconds\""));
+    assert(continuity.offer("curious", 2, .3, -.1, 16));
+    assert(continuity.status(16).substr(continuity.status(16).find("\"idle_seconds\"")) ==
+           beforeOffer);
+    continuity.touch(true, 100, 100, 17, false);
+    continuity.touch(false, 100, 100, 17.1, false);
+    events = continuity.takeEvents();
+    assert(events.size() == 2 && !events[0].physical && !events[1].physical);
+    continuity.update(25, .01);
+    assert(continuity.status(25).find("\"baseline\":\"auto\"") != std::string::npos);
+    continuity.gaze(.4, -.1, 26, 3);
+    assert(!continuity.offer("curious", 2, 0, 0, 27));
+    Face slowStroke;
+    slowStroke.touch(true, 100, 100, 1);
+    for (int i = 1; i <= 150; ++i)
+        slowStroke.touch(true, 100 + i, 100, 1 + i * .01);
+    slowStroke.touch(false, 250, 100, 2.6);
+    events = slowStroke.takeEvents();
+    assert(events.size() == 2 && events[1].kind == "stroke" && events[1].travel >= 140);
+    bool rejected = false;
+    try {
+        expression("invalid");
+    } catch (const std::invalid_argument &) {
+        rejected = true;
+    }
+    assert(rejected);
+    auto bad = std::filesystem::temp_directory_path() / "companion-bad-clip.faceclip";
+    {
+        std::ofstream out(bad);
+        out << "COMPANION_CLIP_V1\nbad\n0 nan\n";
+    }
+    Clip invalid;
+    assert(!invalid.load(bad));
+    std::filesystem::remove(bad);
+    std::cout << "Face behavior, interruption, blink, gesture, clip interpolation, and render "
+                 "checks passed.\n";
+}

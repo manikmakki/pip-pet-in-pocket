@@ -1,0 +1,15 @@
+{
+  "name": "hello",
+  "description": "Original companion greeting: notice, tilt, smile, blink, settle.",
+  "keyframes": [
+    {"time": 0, "reset": true},
+    {"time": 0.18, "pose": {"y": -8}, "eyes": [{"height": 132, "width": 91, "radius": 32}, {"height": 132, "width": 91, "radius": 32}]},
+    {"time": 0.48, "pose": {"angle": 0.075, "y": -4}, "eyes": [{"height": 100, "width": 98}, {"height": 118, "width": 98}]},
+    {"time": 0.82, "pose": {"angle": 0, "y": -5}, "eyes": [{"height": 105, "width": 103, "bottom": 0.35, "curve": 20, "radius": 25}, {"height": 105, "width": 103, "bottom": 0.35, "curve": 20, "radius": 25}]},
+    {"time": 1.2, "eyes": [{"height": 105}, {"height": 105}]},
+    {"time": 1.27, "eyes": [{"height": 5}, {"height": 5}]},
+    {"time": 1.4, "eyes": [{"height": 105}, {"height": 105}]},
+    {"time": 1.75, "pose": {"scale": 1.02, "y": -3}},
+    {"time": 2.2, "reset": true}
+  ]
+}

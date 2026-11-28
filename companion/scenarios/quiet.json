@@ -1,0 +1,19 @@
+{
+  "name": "quiet",
+  "description": "Quiet activity can notice events and choose deadlines without repeated empty turns.",
+  "duration": 65,
+  "tick_seconds": 0.1,
+  "source_config": {
+    "nearby": {"delta": 0.5, "persist_seconds": 0.3, "cooldown_seconds": 1, "stale_seconds": 90, "min_confidence": 0.7, "habituation_seconds": 30}
+  },
+  "events": [
+    {"at": 0, "kind": "quiet", "value": true},
+    {"at": 0, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": false, "confidence": 0.95}},
+    {"at": 7, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": true, "confidence": 0.95}}
+  ],
+  "checks": [
+    {"label": "Quiet mode still notices an arrival", "match": {"kind": "wake"}, "after": 7, "before": 9, "at_least": 1},
+    {"label": "Quiet mode accepts no expressive offers", "match": {"kind": "action_result", "result": {"accepted": true}}, "at_most": 0},
+    {"label": "A stable environment needs no empty turns", "match": {"kind": "request"}, "after": 48, "before": 64, "at_most": 0}
+  ]
+}

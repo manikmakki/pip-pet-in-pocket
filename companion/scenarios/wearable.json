@@ -1,0 +1,26 @@
+{
+  "name": "wearable",
+  "description": "Orientation and passing stimuli shape attention without choosing a fixed personality.",
+  "duration": 28,
+  "tick_seconds": 0.1,
+  "source_config": {
+    "imu": {"delta": 0.2, "persist_seconds": 0.2, "cooldown_seconds": 2, "stale_seconds": 60, "min_confidence": 0.6, "habituation_seconds": 20},
+    "nearby": {"delta": 0.5, "persist_seconds": 0.3, "cooldown_seconds": 1, "stale_seconds": 60, "min_confidence": 0.7, "habituation_seconds": 30},
+    "ambient": {"delta": 0.15, "persist_seconds": 0.4, "cooldown_seconds": 2, "stale_seconds": 60, "min_confidence": 0.6, "habituation_seconds": 25}
+  },
+  "events": [
+    {"at": 0, "kind": "observe", "observation": {"source": "imu", "kind": "motion", "value": {"x": 0, "y": 0, "strength": 0}, "confidence": 0.95}},
+    {"at": 0, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": false, "confidence": 0.95}},
+    {"at": 0, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.35, "confidence": 0.95}},
+    {"at": 3, "kind": "observe", "observation": {"source": "imu", "kind": "motion", "value": {"x": 0.7, "y": -0.2, "strength": 0.8}, "confidence": 0.95}},
+    {"at": 8, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.8, "confidence": 0.95}},
+    {"at": 12, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": true, "confidence": 0.98}},
+    {"at": 19, "kind": "observe", "observation": {"source": "imu", "kind": "motion", "value": {"x": -0.7, "y": 0.4, "strength": 0.9}, "confidence": 0.95}}
+  ],
+  "checks": [
+    {"label": "Passing stimuli are observed", "match": {"kind": "attention"}, "at_least": 3},
+    {"label": "Arrival creates an independent opportunity", "match": {"kind": "wake"}, "after": 12, "before": 14, "at_least": 1},
+    {"label": "An interrupted pursuit can resume", "match": {"kind": "decision", "operation": "resume"}, "at_least": 1},
+    {"label": "A purposeful activity remains after interruptions", "where": "final", "path": "activity"}
+  ]
+}

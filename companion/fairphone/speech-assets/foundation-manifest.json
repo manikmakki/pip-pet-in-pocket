@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "name": "espeak-ng_1.51+dfsg-12build1_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/universe/e/espeak-ng/espeak-ng_1.51+dfsg-12build1_arm64.deb",
+      "sha256": "cc35c142bb68fd3f0027c729ec645e4b8ef3470edae42140acb1f1dbdee8a818",
+      "bytes": 364004,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "libespeak-ng1_1.51+dfsg-12build1_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/espeak-ng/libespeak-ng1_1.51+dfsg-12build1_arm64.deb",
+      "sha256": "1f9e54477fa0388f9dd6613862242ac653acc86476c5d9c1d0624bb1bc53c7dd",
+      "bytes": 206842,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "espeak-ng-data_1.51+dfsg-12build1_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/espeak-ng/espeak-ng-data_1.51+dfsg-12build1_arm64.deb",
+      "sha256": "bad0a11bafb8fe969b14e39fe360fafcbee051587a8139cc0a00f2dc5cc9eb1b",
+      "bytes": 4537174,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "libpcaudio0_1.2-2build3_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/pcaudiolib/libpcaudio0_1.2-2build3_arm64.deb",
+      "sha256": "ba286cfae87d888f71988edd8e2a2f14c2582d92af67113edf966e19eb8bea6d",
+      "bytes": 9102,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "libsonic0_0.2.0-13build1_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/s/sonic/libsonic0_0.2.0-13build1_arm64.deb",
+      "sha256": "10b4c5c97005c0dea0932b3382435f9aea3859d7e77f1b727906389db21c61c3",
+      "bytes": 9824,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "libatomic1-arm64-cross_14.2.0-4ubuntu2~24.04.1cross1_all.deb",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14-cross/libatomic1-arm64-cross_14.2.0-4ubuntu2~24.04.1cross1_all.deb",
+      "sha256": "1c24a0d6dfcd52492797f8f534a5d696bc70a58e214d16796ec823b417c36ac3",
+      "bytes": 11470,
+      "kind": "atomic-deb"
+    },
+    {
+      "name": "vosk-0.3.45-py3-none-manylinux2014_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/a4/23/3130a69fa0bf4f5566a52e415c18cd854bf561547bb6505666a6eb1bb625/vosk-0.3.45-py3-none-manylinux2014_aarch64.whl",
+      "sha256": "54efb47dd890e544e9e20f0316413acec7f8680d04ec095c6140ab4e70262704",
+      "bytes": 2368543,
+      "kind": "vosk-wheel"
+    },
+    {
+      "name": "vosk-model-small-en-us-0.15.zip",
+      "url": "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+      "sha256": "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
+      "bytes": 41205931,
+      "kind": "vosk-model"
+    },
+    {
+      "name": "test.wav",
+      "url": "https://raw.githubusercontent.com/alphacep/vosk-api/master/python/example/test.wav",
+      "sha256": "dcfea5712c43a43ba7ae8083afb39d36993e5a69c46e88b68aaa72b65cb615bb",
+      "bytes": 265914,
+      "kind": "fixture",
+      "destination": "fixture.wav"
+    },
+    {
+      "name": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl",
+      "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+      "bytes": 26661,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/c2/22/82184e9a5b50a4a298e9f8fe0bd8cfc483672dbfea8a3b57c78e2376b139/numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "sha256": "a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a",
+      "bytes": 15284117,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/4a/8f/1e43fb994513c7c7a9c6965272ef89d963c1bd4080993a6267bf913701d1/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "sha256": "e36c187006e7a7c8b8d6d57f1a209dd63f52430dca6c282b177718ad6b841054",
+      "bytes": 23196724,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "packaging-26.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "bytes": 140049,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "pathvalidate-3.3.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/9a/70/875f4a23bfc4731703a5835487d0d2fb999031bd415e7d17c0ae615c18b7/pathvalidate-3.3.1-py3-none-any.whl",
+      "sha256": "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f",
+      "bytes": 24305,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "piper_tts-1.8.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_28_aarch64.whl",
+      "url": "https://github.com/OHF-Voice/piper1-gpl/releases/download/v1.8.0/piper_tts-1.8.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_28_aarch64.whl",
+      "sha256": "3f60c1917de6d8e8033f395878ad3f88f6dfee88a8b05f98971a275f76a38484",
+      "bytes": 34131751,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/b6/ea/91fdf7c2b8bbd49cde056f00a9df6773532987e1c00fe2830b895af95c7e/protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl",
+      "sha256": "e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e",
+      "bytes": 344219,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "en_US-amy-low.onnx",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/en_US-amy-low.onnx",
+      "sha256": "a5a91abb7de0f104358a25aded480ddacf1ff0762886325886ec406a2e86aab3",
+      "bytes": 63104526,
+      "kind": "neural-model",
+      "destination": "neural/model/en_US-amy-low.onnx"
+    },
+    {
+      "name": "en_US-amy-low.onnx.json",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/en_US-amy-low.onnx.json",
+      "sha256": "2250a9a605b8dc35a116717fadc5056695dd809e34a15d02f72a0f52d53d3ebb",
+      "bytes": 4164,
+      "kind": "neural-model",
+      "destination": "neural/model/en_US-amy-low.onnx.json"
+    },
+    {
+      "name": "MODEL_CARD",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/MODEL_CARD",
+      "sha256": "71b07ded301a96346096a71d8f0d64cbb5f49d5d51004dce28bbb7504e3f65f0",
+      "bytes": 273,
+      "kind": "neural-model",
+      "destination": "neural/model/MODEL_CARD"
+    }
+  ]
+}

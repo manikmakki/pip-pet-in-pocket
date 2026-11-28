@@ -1,0 +1,138 @@
+# Interaction and tuning
+
+[README](../README.md) · [Build](BUILD.md) · [Architecture](ARCHITECTURE.md)
+
+## Touch and conversation
+
+Tap to attract Pip's gaze; drag/pet to elicit contentment; hold gently for a
+settled nuzzle; double-tap for a playful reaction. Both the full face and the
+miniature camera face react locally. Bright gaze marks have soft gradient edges
+and increased travel, while staying clipped by the eyelids.
+
+Hold **Hold to talk**, speak, and release. Recognition and synthesis are local;
+the configured model receives recognized text. Pressing again interrupts the
+preceding response and starts a new recording. The microphone is closed while
+idle, processing, or playing speech. Ordinary touch continues during model work.
+Local recognition has a 12-second utterance bound and can make errors.
+
+## Camera conversations
+
+Ask “What's this?”, “Look at this,” or “What am I looking at?” to open the rear
+camera. The model can also request opening for less direct visual questions.
+Pip widens its eyes and shrinks into the lower-left while the preview fades in.
+
+| Control/action | Result |
+| --- | --- |
+| Speak when **Listening** appears | Hands-free follow-up, without a wake word |
+| “Why?” or an ordinary follow-up | Reuse the recent conversation/image context |
+| “Look again” / “What about this one?” | Request a fresh frame; the model may also request one |
+| **Flip** | Switch rear/front, invalidate the old camera generation |
+| **Pause mic / Resume mic** | Stop/restart session listening |
+| **Interrupt** during work or speech | Cancel the turn and return to listening |
+| **×**, backgrounding, or locking | End camera/listening and return to the face |
+
+The actual analyzed still briefly crossfades over the preview after capture.
+It adds no second photograph; the OS may play its normal shutter sound.
+Continuous autofocus is selected where supported. Preview orientation/focus
+quality should still be checked with actual subjects and lighting.
+
+Turn-taking is half-duplex: listening resumes after playback plus 300 ms. Speech
+barge-in and echo cancellation are not implemented. Silence causes no model
+requests or attention-seeking prompts. Reopening the app never silently resumes
+hands-free recording. A new camera session defaults to the rear camera.
+
+## Web searches
+
+Ask for a search or current information. The director can also choose one when
+needed for an explicit conversation. Environmental events cannot launch searches.
+In face mode, Pip lowers its eyes and opens a thought bubble with the query,
+search/reading state, up to four source titles, and a short reply caption.
+The full reply is spoken; the bubble closes four seconds after speech ends.
+
+Tap a source to open its actual URL. **[page]** means fetched page text was
+available; **[snippet]** means only the search extract was supplied. Links are
+retrieved sources, not proof that every generated claim is supported. **×**
+cancels pending work or dismisses results; another interaction supersedes it.
+Camera-session searches work hands-free and do not take another photo.
+
+DDGS and page fetching run on the phone's ordinary internet connection, without
+a paid search API. Wi-Fi was tested; cellular routing was not. Cellular internet
+also does not make a LAN-only model server reachable. Free search providers can
+challenge, throttle, or fail, and the fallback explains when evidence is missing.
+
+## Environmental awareness
+
+Light and accelerometer callbacks feed meaningful episodes rather than repeated
+model polling. Initial calibration takes 30 quiet seconds; retained baselines
+need ten seconds of fresh revalidation. Stable readings slowly adapt rolling
+median/noise estimates; unusual windows are excluded.
+
+Light changes normally need eight seconds of settled persistence. Brief flicker
+and light changes during handling update context quietly. Change-only light
+sensors remain known when cached readings and health signals are valid. Movement
+requires sustained evidence rather than isolated nudges; pickup, carrying, and
+settling share one episode. Twenty seconds of low acceleration rearm detection.
+UPower changes add charger context but unplugging alone is not a pickup.
+
+An episode can produce a local expression and at most one spoken acknowledgment.
+The director may interpret it, but cannot add a second acknowledgment or revive
+an expired one. Observations never establish human identity, a destination,
+bedtime, or intent. Repetition does not cause escalating comments.
+
+Camera sessions, conversation, searches, quiet hours, explicit quiet, and
+foreground loss suppress environmental speech. Suppressed remarks are discarded.
+The default quiet hours are 22:30–08:00 in the configurable personality timezone.
+
+## Breathing purr
+
+The shared cadence generator's defaults are **24.5 Hz peak**, **3.7-second
+breaths**, and **100% depth**, following physical tactile review. At full depth,
+nominal cadence ranges from 5 Hz to the peak. Rise takes 40% of a breath and fall
+60%, using smooth cosine curves. Pulse width stays fixed during a breath.
+The graph shows requested cadence, not measured motor amplitude.
+
+Motor Lab has **Breathing Purr** and **Manual** tabs. Hold the pad with one finger
+and adjust with another; releasing the pad works independently of the slider.
+Main changes blend over 250 ms without resetting pulse or breath phase.
+
+| Control | Range / default |
+| --- | --- |
+| Peak rate | 10–30 Hz / 24.5 Hz |
+| Breath length | 2–6 s / 3.7 s |
+| Depth | 0–100% / 100%; zero gives a steady texture |
+| Fixed pulse length, Advanced | 3–15 ms / 9 ms for new profiles |
+| Trough pauses, Advanced | Occasional / 120 ms, configurable 80–200 ms |
+| Whole-breath variation, Advanced | 5%, configurable 0–10% |
+
+Pauses occur at a trough every two or three breaths, beginning with the second;
+they fit inside the breath. Advanced changes start at the next breath boundary.
+Zero depth disables pauses. The 5 Hz floor and fixed pulse length prevent the
+old high-depth startup delay caused by tiny/rounded-to-zero pulse widths.
+
+**Save profile** saves only the lab target. **Apply & return to Pip** requires
+release, writes the profile atomically, and restores normal Pip. The applied
+profile has no additional Soft/Medium/Firm multiplier. The quick menu offers
+Off, On · tuned purr, and Original purr; reverting restores legacy strength
+controls. No operation silently enables disabled feedback.
+
+The prototype's selected profile retained its previously saved 3 ms pulse length;
+new profiles default to 9 ms. Other settings are the same defaults above. Existing
+profiles take precedence, so a previously saved original-purr selection stays
+original. Version-1 profiles preserve width-based behavior until upgraded in the
+lab; version-2 profiles use cadence. The enclosing saved-file version remains 1.
+Malformed profiles report an error and fall back to the original purr.
+
+Petting renews a 260 ms lease. Release eases cadence out over 180 ms. Gaps shorter
+than one second retain breathing phase and the original bout deadline. Caps are
+10 seconds in Pip and 20 seconds in the lab; continued contact cannot rearm them
+without physical release and a fresh stroke/press. STOP, drag-off/cancel,
+backgrounding, disabled feedback, errors, and shutdown stop new submissions.
+Self-vibration is masked through the final pulse's settling window, while genuine
+orientation changes remain observable. Synthetic/model gestures cannot purr.
+
+On this phone the QtFeedback/HFD backend ignores positive amplitude/envelope
+settings and reports no native periodic effect. It accepts duration requests and
+cannot cancel a pulse already submitted. Breathing requests are bounded to
+15 ms; physical spin-down is unmeasured. Rate is command repetition, not the
+motor's carrier frequency. Faster settings exhibit service jitter. See
+[measurements](VALIDATION.md) and [backend guidance](ACKNOWLEDGEMENTS.md).

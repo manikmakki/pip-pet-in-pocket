@@ -1,0 +1,130 @@
+# Build and deployment
+
+[README](../README.md) · [Architecture](ARCHITECTURE.md) · [Validation](VALIDATION.md)
+
+## Tested setup
+
+The app was exercised on a Fairphone 4 with Ubuntu Touch **24.04-1.6**, stable
+`24.04-1.x/arm64/android9plus`, build 7. Its root filesystem reported Ubuntu
+24.04.5 LTS, with Python 3.12.3. This records the tested installation, not a claim
+that it is the latest release. The phone must already have working OS camera,
+microphone, speakers, sensors, and haptic services.
+
+Build on an x86_64 Ubuntu 24.04-compatible workstation with `python3`, `adb`,
+`apt-get`, `dpkg-deb`, and `tar`. Native host tests additionally need `g++`; purr
+unit tests need Node.js. Pillow and DejaVu Sans are optional for local visual
+previews. Keep the phone unlocked, enable developer mode, authorize ADB, and
+check `adb devices` before starting. If several devices are attached, select one
+with `ANDROID_SERIAL` for preparation, and `--serial DEVICE_SERIAL` for the
+installer/control commands.
+
+The preparation scripts download/extract packages on the workstation, under
+`/tmp`; they do not install a toolchain on the phone. Qt libraries are read back
+from the connected phone, so the native build depends on that target runtime.
+Downloading arbitrary current distribution packages is not a hermetic build;
+Qt/ABI changes on another release need fresh verification.
+
+## Model configuration
+
+```sh
+cp companion/fairphone/config.example.json companion/fairphone/config.local.json
+```
+
+Edit `llm_base_url` and `llm_model`. The URL must end at the server's compatible
+API base, usually `/v1`, and be reachable **from the phone**. The example's
+`127.0.0.1` means the phone itself after installation; replace it with your
+reachable server address when hosting elsewhere. Set the exact model ID exposed
+by your server. The director requests structured JSON-schema chat output; the
+server/model must support that contract. Vision also requires an image-capable
+model and compatible multimodal chat input. The tested transport has no
+API-key/authentication configuration.
+
+`config.local.json` is ignored by Git. The assembler requires it unless an
+explicit `--config FILE` is supplied, and copies it into the assembled runtime as
+`config.json`. Runtime bundles therefore contain deployment settings even though
+the public source tree does not. The ordinary request timeout is configurable;
+vision requests have their own 25-second bound. There is no bundled LLM.
+
+Character name, timezone, quiet hours, and temperament are in
+[`personality.json`](../companion/personality.json). Environmental thresholds are
+in [`environment-policy.json`](../companion/environment-policy.json).
+
+## Build and assemble
+
+Run from the repository root:
+
+```sh
+sh companion/fairphone/prepare-phone-build.sh
+sh companion/fairphone/build-phone.sh
+python3 companion/fairphone/prepare-foundation.py
+```
+
+The compiler extraction is controlled by `COMPANION_TOOLCHAIN_BASE` (default
+`/tmp/companion-toolchain`); build scripts use `COMPANION_TOOLCHAIN` (default its
+`root/` subdirectory). `PIP_QT_TOOLCHAIN` defaults to `/tmp/pip-qt-toolchain`.
+Build output is `companion/build/phone-face` and `pip-guard`.
+
+The assembler defaults to cache `/tmp/pip-foundation-cache` and output
+`/tmp/pip-foundation-app`; `--cache`, `--output`, and `--config` override those.
+It verifies pinned asset SHA-256 values from
+[the speech manifest](../companion/fairphone/speech-assets/foundation-manifest.json)
+and [the web manifest](../companion/fairphone/speech-assets/web-manifest.json),
+extracts dependencies locally, and compiles the original greeting JSON track.
+Models, extracted packages, and compiled clips do not belong in Git.
+
+## Install and operate
+
+```sh
+python3 companion/fairphone/pip-phone.py install --runtime /tmp/pip-foundation-app
+python3 companion/fairphone/pip-phone.py start
+python3 companion/fairphone/pip-phone.py status
+python3 companion/fairphone/pip-phone.py text "Hello Pip"
+python3 companion/fairphone/pip-phone.py stop
+```
+
+For a particular device, put `--serial DEVICE_SERIAL` before the subcommand.
+Installation stops the existing app, uploads a staged replacement, retains one
+previous runtime, and creates the **Pip** desktop launcher. It does not install a
+boot service, Click package, system package, or compiler. The public speech
+fixture is excluded from installation. Character data is separate and survives
+runtime replacement. A first full runtime transfer is large; keep USB connected.
+
+The launcher and audio/Qt platform paths currently assume the Ubuntu Touch
+`phablet` user. Closing the window ends the session; reopening starts a new one.
+The supervisor's shared lock prevents multiple active Pip/Motor Lab sessions.
+
+## Motor Lab
+
+```sh
+sh companion/fairphone/build-motor-lab.sh
+python3 companion/fairphone/install-motor-lab.py
+```
+
+Open **Pip Motor Lab** from the app drawer. It pauses normal Pip, owns the same
+exclusive foreground lock, and restores Pip on exit. See
+[Interaction and tuning](INTERACTIONS.md) before applying a profile. Tests with a
+custom state directory cannot apply to production unless given an explicit
+profile target. Applying or reverting is atomic and preserves disabled feedback.
+
+## Phone files and recovery
+
+| Location | Purpose |
+| --- | --- |
+| `~/.local/share/pip-companion/` | Replaceable runtime, models, configuration |
+| `~/.local/share/pip-companion.previous/` | Previous installed runtime |
+| `~/.local/share/applications/pip-companion.desktop` | App-drawer launcher |
+| `~/.local/state/pip-phone/character/` | Character identity, learning, bounded activity state |
+| `~/.local/state/pip-phone/calibration.json` | Sensor calibration, revalidated after restart |
+| `~/.local/state/pip-phone/feedback.json` | Master haptics enabled/strength preferences |
+| `~/.local/state/pip-phone/purr-profile.json` | Explicit breathing/original purr selection |
+| `~/.local/share/pip-motor-lab/` | Optional lab runtime |
+| `~/.local/state/pip-motor-lab/` | Separate manual settings and saved lab profile |
+| `/run/user/<uid>/pip-live-*/` | Temporary sockets, captures, generated speech |
+| `/tmp/pip-phone-app.log` | Supervisor output |
+
+Restart Pip after editing the installed configuration. On a failed update,
+stop Pip and restore the `.previous` runtime through ADB, or reinstall a known
+working build; retain `~/.local/state/pip-phone/` to preserve learning. The last
+session diagnostics are in `~/.local/state/pip-phone/last-session.json`.
+A dead speech worker leaves the face available; restarting the app recovers it.
+No OS driver or audio-policy repair is part of this installer.

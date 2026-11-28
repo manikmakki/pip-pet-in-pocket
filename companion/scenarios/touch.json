@@ -1,0 +1,23 @@
+{
+  "name": "touch",
+  "description": "A touch interrupts delayed environmental deliberation; the old result is superseded.",
+  "duration": 12,
+  "tick_seconds": 0.1,
+  "source_config": {
+    "ambient": {"delta": 0.15, "persist_seconds": 0.2, "cooldown_seconds": 1, "stale_seconds": 30, "min_confidence": 0.6, "habituation_seconds": 20}
+  },
+  "async_windows": [{"from": 3, "until": 4}],
+  "events": [
+    {"at": 0, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.2, "confidence": 0.95}},
+    {"at": 3, "kind": "director", "delay": 0.04, "realtime_delay": 1.0},
+    {"at": 3, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.9, "confidence": 0.95}},
+    {"at": 3.5, "kind": "touch", "event": {"event": "contact", "duration": 0, "x": 300, "y": 110, "travel": 0}},
+    {"at": 4.3, "kind": "touch", "event": {"event": "stroke", "duration": 0.8, "x": 140, "y": 100, "travel": 180}},
+    {"at": 4.4, "kind": "director", "delay": 0}
+  ],
+  "checks": [
+    {"label": "Touch creates an immediate director opportunity", "match": {"kind": "wake"}, "after": 3.5, "before": 4.4, "at_least": 1},
+    {"label": "Superseded environmental result is discarded", "match": {"kind": "stale"}, "at_least": 1},
+    {"label": "Touch leaves a coherent activity", "where": "final", "path": "activity"}
+  ]
+}

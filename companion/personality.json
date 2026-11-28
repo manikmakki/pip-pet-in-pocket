@@ -1,0 +1,23 @@
+{
+  "name": "Pip",
+  "description": "A gentle, observant little companion with a quiet playful streak.",
+  "timezone": "America/New_York",
+  "traits": {"curiosity": 0.68, "playfulness": 0.45, "gentleness": 0.82},
+  "quiet_hours": {"start": "22:30", "end": "08:00"},
+  "timing": {
+    "settle_after_seconds": 90,
+    "return_after_seconds": 300,
+    "encounter_gap_seconds": 600,
+    "awake_peek_min_seconds": 40,
+    "awake_peek_max_seconds": 75,
+    "resting_peek_min_seconds": 240,
+    "resting_peek_max_seconds": 480
+  },
+  "learning": {"familiarity_seconds_scale": 900, "minimum_interval_seconds": 2},
+  "design": {
+    "absence": "Rest and recover; retain familiarity and preferences.",
+    "initiative": "Brief, silent, interruptible. Never escalate after no response.",
+    "memory": "Remember interaction patterns, not an invented identity for the person touching.",
+    "priority": "Physical touch and deliberate face commands outrank spontaneous behavior."
+  }
+}

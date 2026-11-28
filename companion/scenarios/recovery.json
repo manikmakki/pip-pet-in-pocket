@@ -1,0 +1,30 @@
+{
+  "name": "recovery",
+  "description": "Restart retains the pursuit, stale sources become unknown, and unavailable direction recovers.",
+  "duration": 26,
+  "tick_seconds": 0.1,
+  "source_config": {
+    "ambient": {"delta": 0.15, "persist_seconds": 0.3, "cooldown_seconds": 1, "stale_seconds": 8, "min_confidence": 0.6, "habituation_seconds": 20},
+    "nearby": {"delta": 0.5, "persist_seconds": 0.3, "cooldown_seconds": 1, "stale_seconds": 8, "min_confidence": 0.7, "habituation_seconds": 30}
+  },
+  "events": [
+    {"at": 0, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.4, "confidence": 0.95}},
+    {"at": 5, "kind": "restart"},
+    {"at": 6, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.8, "confidence": 0.95}},
+    {"at": 7, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "connected": false, "confidence": 0.95}},
+    {"at": 9, "kind": "observe", "observation": {"source": "ambient", "kind": "light", "value": 0.2, "confidence": 0.95}},
+    {"at": 10, "kind": "director", "available": false},
+    {"at": 10, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": false, "confidence": 0.95}},
+    {"at": 11, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": true, "confidence": 0.95}},
+    {"at": 14, "kind": "director", "available": true},
+    {"at": 14, "kind": "touch", "event": {"event": "contact", "duration": 0, "x": 240, "y": 160, "travel": 0}},
+    {"at": 15, "kind": "touch", "event": {"event": "hold", "duration": 1, "x": 240, "y": 160, "travel": 0}}
+  ],
+  "checks": [
+    {"label": "Restart restores compact pursuit state", "match": {"kind": "restore"}, "at_least": 1},
+    {"label": "Unavailable director is observable", "match": {"kind": "error"}, "after": 10, "before": 14, "at_least": 1},
+    {"label": "Fresh input recovers director activity", "match": {"kind": "decision"}, "after": 14, "at_least": 1},
+    {"label": "Unknown sources do not strand the interrupted pursuit", "match": {"kind": "decision", "operation": "resume"}, "after": 15, "at_least": 1},
+    {"label": "A recovered activity remains available", "where": "final", "path": "activity"}
+  ]
+}

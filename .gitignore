@@ -1,0 +1,54 @@
+# Private workstation data, device captures, and retired development material.
+/local-artifacts/
+/kiosk/
+/companion/references/
+/.agents/
+/.aws/
+/.codex/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local model endpoints/settings; only the example belongs in the repository.
+/companion/fairphone/config.local.json
+/companion/fairphone/config.json
+
+# Generated binaries, animation clips, previews, caches, and downloaded runtimes.
+/companion/build/
+/companion/previews/
+/companion/frames/
+*.faceclip
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+/toolchain/
+/runtime/
+/dist/
+/assets/
+*.deb
+*.whl
+*.onnx
+*.tar
+*.tgz
+*.zip
+
+# Generated phone inspection, recordings, and test evidence.
+**/*-20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+*.log
+*.stderr
+*.wav
+*.pcm
+*.ppm
+*-report.json
+*-status.json
+/companion/fairphone/runtime.json
+/companion/fairphone/inventory.json
+/companion/fairphone/audio-bridge*.json
+/companion/fairphone/*.png
+.DS_Store

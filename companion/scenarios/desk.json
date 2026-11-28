@@ -1,0 +1,24 @@
+{
+  "name": "desk",
+  "description": "An unchanged room permits a pursuit; an arrival interrupts it and work resumes.",
+  "duration": 55,
+  "tick_seconds": 0.1,
+  "source_config": {
+    "desk_light": {"delta": 0.12, "persist_seconds": 0.4, "cooldown_seconds": 2, "stale_seconds": 90, "min_confidence": 0.6, "habituation_seconds": 30},
+    "nearby": {"delta": 0.5, "persist_seconds": 0.3, "cooldown_seconds": 1, "stale_seconds": 90, "min_confidence": 0.7, "habituation_seconds": 30}
+  },
+  "events": [
+    {"at": 0, "kind": "observe", "observation": {"source": "desk_light", "kind": "light", "value": 0.5, "confidence": 0.95}},
+    {"at": 0, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": false, "confidence": 0.95}},
+    {"at": 10, "kind": "observe", "observation": {"source": "nearby", "kind": "presence", "value": true, "confidence": 0.95}},
+    {"at": 24, "kind": "observe", "observation": {"source": "desk_light", "kind": "light", "value": 0.51, "confidence": 0.95}}
+  ],
+  "checks": [
+    {"label": "Environmental arrival creates a wake opportunity", "match": {"kind": "wake"}, "after": 10, "before": 12, "at_least": 1},
+    {"label": "The arrival suspends the prior pursuit", "match": {"kind": "decision", "operation": "suspend"}, "at_least": 1},
+    {"label": "The pursuit resumes after the arrival settles", "match": {"kind": "decision", "operation": "resume"}, "at_least": 1},
+    {"label": "The pursuit produces an explicit mock completion", "match": {"kind": "completion"}, "at_least": 1},
+    {"label": "Unchanged room does not produce empty polling requests", "match": {"kind": "request"}, "after": 20, "before": 38, "at_most": 0},
+    {"label": "Completed work gives way to chosen rest", "where": "final", "path": "activity.kind", "equals": "rest"}
+  ]
+}
