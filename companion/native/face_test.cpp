@@ -139,6 +139,52 @@ int main(int argc, char **argv) {
     assert(continuity.status(25).find("\"baseline\":\"auto\"") != std::string::npos);
     continuity.gaze(.4, -.1, 26, 3);
     assert(!continuity.offer("curious", 2, 0, 0, 27));
+    Face visual;
+    visual.idle(10);
+    assert(visual.visualAttention("curious", -.7, .2, .15, 10, .7));
+    advance(visual, 10, 10.3);
+    assert(visual.gazeX < -.6 && visual.pose().angle > .05);
+    // Moving targets can renew their own lease without fighting offer()'s cooldown.
+    assert(visual.visualAttention("curious", .7, -.2, -.15, 10.3, .7));
+    advance(visual, 10.3, 10.6);
+    assert(visual.gazeX > .6);
+    assert(visual.takeEvents().empty() && visual.pets == 0 && visual.taps == 0);
+    visual.touch(true, 30, 50, 10.6);
+    assert(!visual.visualAttention("neutral", 1, 1, .18, 10.7, .7));
+    advance(visual, 10.6, 10.8);
+    assert(visual.gazeX < -.5);
+    visual.touch(false, 30, 50, 10.8);
+    assert(!visual.visualAttention("neutral", 1, 1, .18, 11, .7));
+    advance(visual, 11, 15);
+    assert(std::abs(visual.pose().angle) < .02);
+    assert(visual.visualAttention("neutral", .2, 0, .1, 15, .5));
+    visual.clearVisual(15.1);
+    assert(visual.status(15.1).find("\"visual_active\":false") != std::string::npos);
+    visual.setExpression("focused", 16, 2);
+    assert(!visual.visualAttention("curious", 0, 0, 0, 16.1, .5));
+    visual.idle(20);visual.tilt(.12,20,.8);advance(visual,20,20.4);
+    assert(visual.pose().angle>.08);
+    visual.touch(true,240,160,20.4);advance(visual,20.4,20.8);
+    assert(std::abs(visual.pose().angle-expression("curious").angle)<.025);
+    Face follow;
+    follow.idle(10);
+    assert(follow.visualAttention("curious", .9, -.6, 0, 10, .8, true));
+    advance(follow,10,10.3);
+    assert(follow.gazeX>.85 && follow.gazeY<-.55); // Original quick motion restored.
+    assert(follow.followingHand(10.3));
+    assert(!follow.offer("happy",1,-.8,.7,10.3));
+    assert(follow.visualAttention("curious", -.9, .6, 0, 10.3, .8, true));
+    advance(follow,10.3,10.6);
+    assert(follow.gazeX<-.8 && follow.gazeY>.5);
+    follow.touch(true,240,160,10.6);
+    assert(!follow.followingHand(10.6));
+    assert(!follow.visualAttention("curious",1,1,0,10.7,.8,true));
+    follow.touch(false,240,160,10.8);
+    follow.idle(15);
+    assert(follow.offer("happy",1,0,0,15)); // Ambient behavior returns after follow ends.
+    assert(follow.visualAttention("curious",.8,0,0,15.1,.8,true)); // A hand preempts an old ambient offer.
+    follow.setExpression("happy",16,2);
+    assert(!follow.visualAttention("curious",.8,0,0,16.1,.8,true)); // Explicit expression retains priority.
     Face slowStroke;
     slowStroke.touch(true, 100, 100, 1);
     for (int i = 1; i <= 150; ++i)

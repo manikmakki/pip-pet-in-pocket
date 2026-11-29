@@ -197,6 +197,9 @@ float Face::random(float lo, float hi) {
     return std::uniform_real_distribution<float>(lo, hi)(rng_);
 }
 void Face::setExpression(const std::string &name, double now, double duration) {
+    ambientOffer_ = false;
+    clearVisual(now);
+    tiltUntil_ = 0;
     target_ = expression(name);
     currentExpression = name;
     expressionUntil_ = now + std::max(.1, duration);
@@ -204,6 +207,9 @@ void Face::setExpression(const std::string &name, double now, double duration) {
     clip_ = nullptr;
 }
 void Face::gaze(float x, float y, double now, double duration) {
+    ambientOffer_ = false;
+    clearVisual(now);
+    tiltUntil_ = 0;
     targetX_ = clamp(x, -1, 1);
     targetY_ = clamp(y, -1, 1);
     gazeUntil_ = now + duration;
@@ -280,6 +286,9 @@ void Face::touch(bool down, float x, float y, double now, bool physical) {
     touching = down;
 }
 void Face::idle(double now) {
+    ambientOffer_ = false;
+    clearVisual(now);
+    tiltUntil_ = 0;
     clip_ = nullptr;
     showcase_ = false;
     expressionUntil_ = 0;
@@ -287,6 +296,9 @@ void Face::idle(double now) {
     lastInteraction_ = now;
 }
 void Face::play(const Clip *c, double now) {
+    ambientOffer_ = false;
+    clearVisual(now);
+    tiltUntil_ = 0;
     clip_ = c;
     clipStart_ = now;
     clipUntil_ = now + c->duration;
@@ -305,7 +317,7 @@ void Face::setBaseline(const std::string &name, double now) {
     baselineUntil_ = now + 7;
 }
 bool Face::available(double now) const {
-    return !touching && !showcase_ && !clip_ && now >= expressionUntil_ && now >= gazeUntil_ &&
+    return !touching && !followingHand(now) && !showcase_ && !clip_ && now >= expressionUntil_ && now >= gazeUntil_ &&
            now >= blinkStart_ + .2 && now - lastTouch_ >= 3;
 }
 bool Face::offer(const std::string &name, double duration, float x, float y, double now) {
@@ -316,6 +328,7 @@ bool Face::offer(const std::string &name, double duration, float x, float y, dou
     setExpression(name, now, duration);
     lastInteraction_ = last;
     gaze(x, y, now, duration);
+    ambientOffer_ = true;
     if (name == "playful")
         blink(now, true);
     return true;
@@ -325,8 +338,38 @@ bool Face::offerGreeting(const Clip *clip, double now) {
         return false;
     double last = lastInteraction_;
     play(clip, now);
+    ambientOffer_ = true;
     lastInteraction_ = last;
     return true;
+}
+bool Face::visualAttention(const std::string &name, float x, float y, float tilt, double now, double duration, bool hand) {
+    expression(name);
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(tilt) || !std::isfinite(duration) ||
+        duration <= 0 || touching || showcase_ || now-lastTouch_<.35)
+        return false;
+    if(hand && ambientOffer_){
+        expressionUntil_=gazeUntil_=tiltUntil_=0;clip_=nullptr;ambientOffer_=false;
+    }
+    if(clip_ || now<expressionUntil_ || now<gazeUntil_)
+        return false;
+    visualExpression_ = name;
+    visualX_ = clamp(x, -1, 1);
+    visualY_ = clamp(y, -1, 1);
+    visualTilt_ = clamp(tilt, -.18, .18);
+    visualUntil_ = now + std::min(duration, .8);
+    visualHand_ = hand;
+    return true;
+}
+bool Face::followingHand(double now) const {return visualHand_ && now < visualUntil_ && !touching;}
+void Face::clearVisual(double now) {
+    if (visualUntil_ > 0) nextLook_ = std::max(nextLook_, now + 1.);
+    visualUntil_ = 0;
+    visualHand_ = false;
+}
+void Face::tilt(float angle, double now, double duration) {
+    if (!std::isfinite(angle) || !std::isfinite(duration) || touching) return;
+    expressiveTilt_ = clamp(angle, -.18, .18);
+    tiltUntil_ = now + std::clamp(duration, .1, 2.);
 }
 std::vector<FaceEvent> Face::takeEvents() {
     std::vector<FaceEvent> out;
@@ -356,15 +399,20 @@ void Face::update(double now, double dt) {
             expressionUntil_ = 0;
         }
     }
+    bool visualActive = now < visualUntil_ && !touching;
     if (!clip_ && now >= expressionUntil_) {
-        currentExpression = baseline_.empty() ? ((now - lastInteraction_ > 75)
+        currentExpression = visualActive ? visualExpression_ : baseline_.empty() ? ((now - lastInteraction_ > 75)
                                                      ? "sleepy"
                                                      : (affection_ > .35 ? "content" : "neutral"))
                                               : baseline_;
         target_ = expression(currentExpression);
     }
-    // Saccades are quick, with a critically damped gaze response; expressions settle more softly.
-    if (now >= gazeUntil_ && now >= nextLook_ && !touching) {
+    if (visualActive) { targetX_ = visualX_; targetY_ = visualY_; }
+    float tilt = !touching && now < tiltUntil_ ? expressiveTilt_ : visualActive ? visualTilt_ : 0;
+    headTilt_ += (tilt - headTilt_) * (1 - std::exp(-float(dt) * 7.f));
+    // Restore the original quick, critically damped gaze. Attention policy
+    // controls how often targets change; motion itself should remain responsive.
+    if (!visualActive && now >= gazeUntil_ && now >= nextLook_ && !touching) {
         targetX_ = random(-.75, .75);
         targetY_ = random(-.38, .35);
         nextLook_ = now + random(1.8, 4.8);
@@ -382,6 +430,7 @@ void Face::update(double now, double dt) {
 }
 Pose Face::pose() const {
     Pose p = current_;
+    p.angle += headTilt_;
     float age = float(now_ - blinkStart_);
     float closure = 0;
     if (age >= 0 && age < .19f) {
@@ -411,6 +460,9 @@ std::string Face::status(double now) const {
       << (baseline_.empty() ? "auto" : baseline_) << "\"" << ",\"baseline_seconds_remaining\":"
       << (baseline_.empty() ? 0 : std::max(0., baselineUntil_ - now))
       << ",\"idle_seconds\":" << std::max(0., now - lastInteraction_);
+    s << ",\"visual_active\":" << (now < visualUntil_ && !touching ? "true" : "false")
+      << ",\"following_hand\":" << (followingHand(now) ? "true" : "false")
+      << ",\"head_tilt\":" << headTilt_;
     return s.str();
 }
 

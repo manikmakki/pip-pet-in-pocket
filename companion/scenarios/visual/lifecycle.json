@@ -1,0 +1,19 @@
+{
+  "name": "visual-lifecycle",
+  "engine": "visual",
+  "duration": 5,
+  "streams": [{"kind": "face", "box": [0.3, 0.2, 0.2, 0.25]}],
+  "controls": [
+    {"at": 0.5, "session": true}, {"at": 1, "session": false},
+    {"at": 1.5, "foreground": false}, {"at": 2, "foreground": true},
+    {"at": 3, "enabled": false}, {"at": 4, "enabled": true}
+  ],
+  "outages": [[2.3, 2.8]],
+  "checks": [
+    {"label": "Explicit camera sessions retain precedence", "after": 0.5, "before": 0.9, "match": {"state": "suppressed", "active": false}, "at_least": 4},
+    {"label": "Background capture cannot own attention", "after": 1.5, "before": 1.9, "match": {"state": "suppressed", "active": false}, "at_least": 4},
+    {"label": "Unavailable camera releases attention", "after": 2.3, "before": 2.8, "match": {"state": "unavailable", "active": false}, "at_least": 5},
+    {"label": "Disabled perception cannot own attention", "after": 3, "before": 3.9, "match": {"state": "suppressed", "active": false}, "at_least": 9},
+    {"label": "Fresh sensing works again after enabling", "after": 4, "before": 4.5, "match": {"kind": "face"}, "at_least": 1}
+  ]
+}

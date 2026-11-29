@@ -2,6 +2,7 @@
 #include "face.hpp"
 #include "camera-bridge.hpp"
 #include "feedback-bridge.hpp"
+#include "settings-panel.hpp"
 #include <QPropertyAnimation>
 #include <QParallelAnimationGroup>
 #include <QAccelerometer>
@@ -54,12 +55,53 @@ static double percentile(const std::deque<double>& values, double q) {
     std::sort(sorted.begin(),sorted.end());
     return sorted[size_t((sorted.size()-1)*q)];
 }
+static double mean(const std::deque<double>& values) {
+    double sum=0;for(double value:values)sum+=value;
+    return values.empty()?0:sum/values.size();
+}
 struct Metrics {
     QMutex mutex;
     uint64_t frames=0, slow=0, physical=0, control=0;
     double first=0, last=0;
     std::deque<double> render, intervals, touchLatency, controlLatency;
     std::vector<std::pair<double,bool>> pending, rendered;
+    struct VisualTiming {double captured=0,detected=0,received=0;bool valid=false;};
+    VisualTiming visualPending,visualPrepared,visualRendered;
+    double lastVisualCapture=-1,lastVisualSwap=0,visualSince=0;
+    VisualTiming lastVisualTiming;
+    uint64_t visualSamples=0;
+    std::deque<double> captureDetect,detectSwap,captureSwap;
+    void visualInput(double captured,double detected) {
+        QMutexLocker lock(&mutex);
+        if(captured<visualSince||captured<=lastVisualCapture||!std::isfinite(captured)||!std::isfinite(detected)||
+           detected<captured||detected>mono())return;
+        lastVisualCapture=captured;visualPending={captured,detected,mono(),true};
+    }
+    void cancelVisual() {
+        QMutexLocker lock(&mutex);visualPending.valid=visualPrepared.valid=visualRendered.valid=false;
+    }
+    void framePrepared(bool hand) {
+        QMutexLocker lock(&mutex);
+        if(!hand){visualPending.valid=visualPrepared.valid=visualRendered.valid=false;return;}
+        if(visualPending.valid){visualPrepared=visualPending;visualPending.valid=false;}
+    }
+    QJsonObject trackingUnlocked() const {
+        auto stats=[](const std::deque<double>& values){return QJsonObject{{"mean",mean(values)},
+            {"p50",percentile(values,.5)},{"p95",percentile(values,.95)}};};
+        return {{"samples",double(visualSamples)},{"capture_to_detect_ms",stats(captureDetect)},
+            {"detect_to_frame_swapped_ms",stats(detectSwap)},{"capture_to_frame_swapped_ms",stats(captureSwap)},
+            {"window_samples",int(captureSwap.size())},{"last_presented_at",lastVisualSwap},
+            {"last",visualSamples?QJsonObject{{"capture_to_detect_ms",(lastVisualTiming.detected-lastVisualTiming.captured)*1000},
+                {"detect_to_frame_swapped_ms",(lastVisualSwap-lastVisualTiming.detected)*1000},
+                {"capture_to_frame_swapped_ms",(lastVisualSwap-lastVisualTiming.captured)*1000}}:QJsonObject()},
+            {"boundary","Accepted hand result to prepared face frameSwapped; compositor/panel latency excluded"}};
+    }
+    QJsonObject tracking(bool reset=false) {
+        QMutexLocker lock(&mutex);
+        if(reset){captureDetect.clear();detectSwap.clear();captureSwap.clear();visualSamples=0;lastVisualCapture=-1;lastVisualSwap=0;visualSince=mono();
+            visualPending.valid=visualPrepared.valid=visualRendered.valid=false;}
+        return trackingUnlocked();
+    }
     void swapped() {
         QMutexLocker lock(&mutex);
         double t=mono();
@@ -68,6 +110,12 @@ struct Metrics {
         last=t; ++frames;
         for (auto entry:rendered) sample(entry.second?touchLatency:controlLatency,(t-entry.first)*1000);
         rendered.clear();
+        if(visualRendered.valid){
+            sample(captureDetect,(visualRendered.detected-visualRendered.captured)*1000);
+            sample(detectSwap,(t-visualRendered.detected)*1000);
+            sample(captureSwap,(t-visualRendered.captured)*1000);
+            lastVisualSwap=t;lastVisualTiming=visualRendered;++visualSamples;visualRendered.valid=false;
+        }
     }
     void input(bool isPhysical) {
         QMutexLocker lock(&mutex);
@@ -77,6 +125,7 @@ struct Metrics {
     void painted() {
         QMutexLocker lock(&mutex);
         rendered.insert(rendered.end(),pending.begin(),pending.end()); pending.clear();
+        if(visualPrepared.valid){visualRendered=visualPrepared;visualPrepared.valid=false;}
     }
     void reset() {
         QMutexLocker lock(&mutex);
@@ -96,6 +145,7 @@ struct Metrics {
             {"qt_input_to_swap_ms_p95",percentile(touchLatency,.95)},
             {"control_latency_samples",int(controlLatency.size())},
             {"control_to_swap_ms_p95",percentile(controlLatency,.95)},
+            {"tracking",trackingUnlocked()},
             {"timing_boundary","Qt event receipt to frameSwapped; compositor/display latency excluded"}};
     }
 };
@@ -152,6 +202,7 @@ public:
         renderer.draw(pose,face.gazeX,face.gazeY,start,pixels,true,gloss);
         image=QImage(reinterpret_cast<const uchar*>(pixels.data()),Width,Height,Width*4,QImage::Format_RGB32);
         { QMutexLocker lock(&metrics.mutex); sample(metrics.render,(mono()-start)*1000); }
+        metrics.framePrepared(face.followingHand(start));
         update();
     }
     void touch(bool down,float x,float y,bool physical) {
@@ -175,7 +226,7 @@ private:
 class VoiceHud : public QQuickPaintedItem {
 public:
     QString state="starting",message="Waking up";
-    bool cameraMode=false;
+    bool cameraMode=false,ambient=false;
     QJsonArray sources;
     explicit VoiceHud(QQuickItem* parent):QQuickPaintedItem(parent) {
         setWidth(Width);setHeight(210);setTransformOrigin(QQuickItem::TopLeft);
@@ -225,32 +276,11 @@ public:
     }
 };
 
-class FeedbackPanel : public QQuickPaintedItem {
-public:
-    PhoneFeedback* feedback=nullptr;bool expanded=false;
-    explicit FeedbackPanel(QQuickItem* parent):QQuickPaintedItem(parent){setWidth(170);setHeight(180);setTransformOrigin(QQuickItem::TopLeft);setTextureSize(QSize(170,180));}
-    void paint(QPainter* p) override {
-        if(!feedback)return;
-        auto state=feedback->status();p->setRenderHint(QPainter::Antialiasing);
-        p->setBrush(QColor("#092025"));p->setPen(QPen(QColor("#426166"),1));
-        p->drawRoundedRect(QRectF(1,1,168,expanded?176:32),12,12);
-        QFont font=p->font();font.setPixelSize(12);p->setFont(font);p->setPen(QColor("#b4d4d4"));
-        p->drawText(QRectF(9,2,154,28),Qt::AlignCenter,!state["available"].toBool()?"Purr unavailable":state["feedbackEnabled"].toBool()?"Purr · on  ▾":"Purr · off  ▾");
-        if(expanded){QStringList labels=state["mode"].toString()=="breathing"?QStringList{"Off","On · tuned purr","Original purr"}:QStringList{"Off","Soft","Medium","Firm"};for(int i=0;i<labels.size();++i)p->drawText(QRectF(13,37+i*34,144,30),Qt::AlignVCenter,labels[i]);}
-    }
-    bool press(QPointF point){
-        if(!QRectF(0,0,170,expanded?180:34).contains(point))return false;
-        if(point.y()<34)expanded=!expanded;
-        else{int index=int((point.y()-37)/34);if(feedback->status()["mode"].toString()=="breathing"){
-            if(index==2)feedback->original();else if(index==0||index==1)feedback->configure(index==1,feedback->status()["strength"].toDouble(.2));
-        }else if(index>=0&&index<4){double values[]={.2,.2,.32,.45};feedback->configure(index>0,values[index]);}expanded=false;}
-        update();return true;
-    }
-};
-
 class PhoneWindow : public QQuickWindow {
 public:
-    FaceItem* item;VoiceHud* hud;ThoughtBubble* bubble;FeedbackPanel* feedbackPanel;
+    FaceItem* item;VoiceHud* hud;ThoughtBubble* bubble;SettingsPanel* settings;
+    QJsonObject detector, visual, acoustic;double detectorAt=0,lastVisualAt=-1,acousticAt=0,lastAcousticEvent=-10;
+    quint64 interactionRevision=0;double interactionAt=0;
     bool voiceEnabled=false,voiceContact=false,cameraMode=false,cameraButton=false;
     CameraBridge* camera=nullptr;PhoneFeedback* feedback=nullptr;
     std::function<void(const char*)> voiceEvent;
@@ -258,17 +288,19 @@ public:
     QParallelAnimationGroup* movement=nullptr;
     QString searchTurn,searchPhase;quint64 transitionGeneration=0;
     double transitionUntil=0;
-    PhoneWindow() {
+    explicit PhoneWindow(QString preferences) {
         setTitle("Pip");setColor(QColor(3,5,8));
         item=new FaceItem(contentItem());item->setZ(2);
         hud=new VoiceHud(contentItem());hud->setZ(3);
         bubble=new ThoughtBubble(contentItem());bubble->setZ(4);
-        feedbackPanel=new FeedbackPanel(contentItem());feedbackPanel->setZ(5);
+        settings=new SettingsPanel(preferences,contentItem());
         connect(this,&QQuickWindow::widthChanged,this,[this]{layout();});
         connect(this,&QQuickWindow::heightChanged,this,[this]{layout();});
         connect(this,&QQuickWindow::frameSwapped,this,[this]{item->metrics.swapped();},Qt::DirectConnection);
         connect(this,&QWindow::activeChanged,this,[this]{
             if(feedback)feedback->foreground(isActive()&&isExposed());
+            if(camera)camera->setForeground(isActive()&&isExposed());
+            if(!isActive()){settings->background();item->face.clearVisual(mono());layout();}
             if(!isActive()&&voiceEvent){
                 dismissSearch();voiceEvent("background");voiceContact=false;
                 if(touchId>=0&&!cameraButton)contact(false,lastPoint);
@@ -281,11 +313,12 @@ public:
         double scale=std::min(width()/double(Width),height()/double(Height+reserved));
         item->setScale(scale);item->setX((width()-Width*scale)/2);item->setY((height()-reserved*scale-Height*scale)/2);
         if(!searchTurn.isEmpty())item->setY(height()*.76-Height*scale*.49);
+        if(settings->isOpen())item->setY(height()*.74-Height*scale*.5);
         if(cameraMode){double small=width()/double(Width)*.34;item->setScale(small);item->setX(16);item->setY(height()-reserved*scale-Height*small-12);}
         if(camera)camera->layout(width(),height()-reserved*scale);
         hud->setVisible(voiceEnabled);hud->setScale(scale);hud->setX((width()-Width*scale)/2);hud->setY(height()-reserved*scale);
         double bubbleScale=width()/480.*.86;bubble->setScale(bubbleScale);bubble->setX(width()*.07);bubble->setY(std::max(60.,height()*.12));
-        feedbackPanel->setScale(scale*.72);feedbackPanel->setX(width()-170*scale*.72-16);feedbackPanel->setY(54);
+        settings->setWidth(width());settings->setHeight(height());
     }
     void animateLayout(int duration,int delay=0){
         if(movement){movement->stop();movement->deleteLater();movement=nullptr;}
@@ -329,7 +362,7 @@ public:
         return true;
     }
     void cameraLayout(bool enabled){
-        dismissSearch();cameraMode=enabled;hud->cameraMode=enabled;hud->update();
+        settings->close();item->face.clearVisual(mono());dismissSearch();cameraMode=enabled;hud->cameraMode=enabled;hud->update();
         if(enabled){item->glossUntil=mono()+.25;if(!item->face.touching)item->face.setExpression("surprised",mono(),.35);animateLayout(350,150);}
         else animateLayout(350);
     }
@@ -338,10 +371,13 @@ public:
         lastPoint=point;QPointF local=item->mapFromScene(point);
         item->touch(down,clamp(local.x(),0,Width-1),clamp(local.y(),0,Height-1),true);
     }
+    void interact(){++interactionRevision;interactionAt=mono();item->face.clearVisual(interactionAt);item->metrics.cancelVisual();}
 protected:
     bool event(QEvent* e) override {
         if(e->type()==QEvent::Expose&&feedback){
             feedback->foreground(isActive()&&isExposed());
+            if(camera)camera->setForeground(isActive()&&isExposed());
+            if(!isExposed()){settings->background();item->face.clearVisual(mono());}
             if(!isExposed()&&voiceEvent)voiceEvent("background");
         }
         if(e->type()==QEvent::TouchBegin||e->type()==QEvent::TouchUpdate||e->type()==QEvent::TouchEnd){
@@ -351,7 +387,10 @@ protected:
                 if(point.id()!=touchId)continue;
                 bool down=point.state()!=Qt::TouchPointReleased;
                 if(point.state()==Qt::TouchPointPressed){
-                    if(feedbackPanel->press(feedbackPanel->mapFromScene(point.pos())))cameraButton=true;
+                    interact();
+                    bool wasOpen=settings->isOpen();
+                    if(settings->press(point.pos())){cameraButton=true;item->face.clearVisual(mono());}
+                    if(wasOpen!=settings->isOpen())animateLayout(250);
                     if(!cameraButton&&bubble->isVisible()&&!searchTurn.isEmpty()){
                         auto position=bubble->mapFromScene(point.pos());
                         if(QRectF(0,0,480,355).contains(position)){
@@ -473,14 +512,33 @@ int main(int argc,char** argv) {
     try {
         Datagram controls(root+"/face.sock"), events;
         Sensors sensors(events,root+"/mind.sock");
-        PhoneWindow window;
+        QString preferences=feedbackSettings.isEmpty()?QString::fromStdString(root)+"/preferences.json":QFileInfo(feedbackSettings).absolutePath()+"/preferences.json";
+        PhoneWindow window(preferences);
         window.voiceEnabled=voiceEnabled;
-        window.feedback=new PhoneFeedback(feedbackSettings,&window);window.feedbackPanel->feedback=window.feedback;
-        window.item->purr=[&window](bool down){if(down)window.feedback->purr();else window.feedback->release();};
+        window.feedback=new PhoneFeedback(feedbackSettings,&window);window.settings->feedback=window.feedback;
+        double lastHapticNotice=-10;
+        window.item->purr=[&](bool down){
+            if(down){
+                if(window.settings->acousticEnabled()&&mono()-lastHapticNotice>.1){lastHapticNotice=mono();events.send(root+"/voice.sock",{{"command","acoustic_suppress"},{"until",mono()+.5}});}
+                window.feedback->purr();}
+            else window.feedback->release();};
         sensors.ownVibration=[&window]{return window.feedback->active();};
         window.feedback->powerChanged=[&](QJsonValue online){events.send(root+"/mind.sock",{{"command","power"},{"online",online}});};
         window.feedback->refreshPower();
         window.camera=new CameraBridge(QString::fromStdString(root),window.contentItem());
+        window.settings->cameraState=[&]{return window.camera->passiveStatus();};
+        window.settings->detectorState=[&]{return window.detector;};
+        auto soundStatus=[&]{
+            auto sound=window.acoustic;
+            if(mono()-window.acousticAt>2){
+                sound["active"]=false;sound["available"]=false;
+                sound["reason"]="Sound awareness is unavailable";sound.remove("level");
+            }
+            return sound;
+        };
+        window.settings->acousticState=soundStatus;
+        window.settings->acousticChanged=[&](bool on){if(!on)events.send(root+"/voice.sock",{{"command","acoustic_suppress"},{"until",mono()+.5}});};
+        window.settings->changed=[&](bool on){window.camera->setPassive(on&&window.detector["available"].toBool());window.item->face.clearVisual(mono());};
         window.camera->notify=[&](QJsonObject event){events.send(root+"/voice.sock",event);};
         window.voiceEvent=[&](const char* command){events.send(root+"/voice.sock",{{"command",command}});};
         Clip greeting;
@@ -494,10 +552,22 @@ int main(int argc,char** argv) {
             auto state=QJsonDocument::fromJson(QByteArray::fromStdString("{"+window.item->face.status(mono())+"}")).object();
             state["ok"]=true; state["backend"]="qtquick"; state["metrics"]=window.item->metrics.json();
             state["camera"]=window.camera->status();state["haptics"]=window.feedback->status();state["presentation"]=window.presentation();
+            state["perception"]=window.camera->passiveStatus();state["settings"]=window.settings->status();
+            auto visual=window.detector;double frameAt=visual["last_frame_at"].toDouble(-1);
+            auto passive=state["perception"].toObject();
+            bool known=mono()-window.detectorAt<3 && frameAt>=passive["started_at"].toDouble() && mono()-frameAt<1 &&
+                visual["generation"]==passive["generation"] && visual["input_available"].toBool() && visual["available"].toBool() &&
+                window.settings->enabled() && passive["active"].toBool() && window.isActive() && window.isExposed();
+            visual["available"]=known;visual["at"]=epoch()-std::max(0.,mono()-frameAt);
+            visual["attention"]=window.visual["state"];if(!known){visual.remove("faces");visual.remove("hands");}
+            state["passive_visual"]=visual;
+            state["acoustic"]=soundStatus();
             state["sensors"]=sensors.status(); state["logical_width"]=window.width(); state["logical_height"]=window.height();
             state["render_width"]=Width; state["render_height"]=Height;
             state["visible"]=window.isVisible()&&window.isExposed();state["active"]=window.isActive();
             state["voice_enabled"]=voiceEnabled;state["voice_state"]=window.hud->state;
+            state["voice_ambient"]=window.hud->ambient;
+            state["interaction_revision"]=double(window.interactionRevision);state["interaction_at"]=window.interactionAt;
             state["display_reported_refresh_hz"]=window.screen()?window.screen()->refreshRate():0;
             return state;
         };
@@ -513,6 +583,100 @@ int main(int argc,char** argv) {
                     std::string command,name; input>>command;
                     auto t=mono(); bool redraw=false;
                     if(command=="status") reply=status();
+                    else if(command=="tracking") {
+                        input>>name;if(name!="status"&&name!="reset")throw std::runtime_error("tracking status/reset required");
+                        reply=window.item->metrics.tracking(name=="reset");reply["ok"]=true;
+                    }
+                    else if(command=="visibility") {
+                        input>>name;if(name=="off")window.hide();
+                        else if(name=="on"){window.showFullScreen();window.requestActivate();}
+                        else throw std::runtime_error("visibility on/off required");
+                        reply={{"ok",true}};
+                    }
+                    else if(command=="settings") {
+                        bool wasOpen=window.settings->isOpen();
+                        std::string payload;std::getline(input,payload);auto value=QJsonDocument::fromJson(QByteArray::fromStdString(payload)).object();
+                        auto operation=value["operation"].toString();
+                        if(operation=="configure"){
+                            if((value.contains("passive_vision")&&!value["passive_vision"].isBool())||
+                               (value.contains("passive_acoustic")&&!value["passive_acoustic"].isBool()))throw std::runtime_error("Passive-perception settings must be boolean");
+                            if(!value["passive_vision"].isBool()&&!value["passive_acoustic"].isBool())throw std::runtime_error("A passive-perception boolean is required");
+                            bool vision=value["passive_vision"].isBool()?value["passive_vision"].toBool():window.settings->enabled();
+                            bool sound=value["passive_acoustic"].isBool()?value["passive_acoustic"].toBool():window.settings->acousticEnabled();
+                            if(!window.settings->configurePreferences(vision,sound))throw std::runtime_error("Could not save preferences");
+                        }else if(operation=="reveal")window.settings->reveal();
+                        else if(operation=="open")window.settings->open();
+                        else if(operation=="close")window.settings->close();
+                        else if(operation=="press"){
+                            double x=value["x"].toDouble(-1),y=value["y"].toDouble(-1);
+                            if(!std::isfinite(x)||!std::isfinite(y)||x<0||y<0||x>window.width()||y>window.height())throw std::runtime_error("Invalid settings position");
+                            window.interact();
+                            window.settings->press(QPointF(x,y));
+                        }else if(operation!="status")throw std::runtime_error("Invalid settings operation");
+                        if(window.settings->isOpen())window.item->face.clearVisual(t);
+                        if(wasOpen!=window.settings->isOpen())window.animateLayout(250);
+                        reply=window.settings->status();reply["ok"]=true;
+                    }
+                    else if(command=="acoustic_state") {
+                        std::string payload;std::getline(input,payload);auto value=QJsonDocument::fromJson(QByteArray::fromStdString(payload)).object();
+                        if(!value["active"].isBool()||!value["available"].isBool())throw std::runtime_error("Invalid acoustic state");
+                        window.acoustic={{"active",value["active"]},{"available",value["available"]},{"reason",value["reason"].toString().left(160)}};
+                        for(const char* key:{"events","level"}){double v=value[key].toDouble(0);if(!std::isfinite(v)||v<0||v>1e12)throw std::runtime_error("Invalid acoustic metric");window.acoustic[key]=v;}
+                        window.acousticAt=t;reply={{"ok",true}};
+                    }
+                    else if(command=="acoustic_event") {
+                        std::string payload;std::getline(input,payload);auto value=QJsonDocument::fromJson(QByteArray::fromStdString(payload)).object();
+                        double at=value["at"].toDouble(-1),strength=value["strength"].toDouble(-1);bool accepted=false;
+                        if(!std::isfinite(at)||!std::isfinite(strength)||strength<0||strength>1||at>t+.1||at<t-.5)throw std::runtime_error("Stale or invalid acoustic event");
+                        if(window.settings->acousticEnabled()&&window.acoustic["active"].toBool()&&t-window.acousticAt<2&&
+                           window.isActive()&&window.isExposed()&&!window.settings->isOpen()&&!window.cameraMode&&window.searchTurn.isEmpty()&&
+                           !window.feedback->active()&&t-window.lastAcousticEvent>3&&(!voiceEnabled||window.hud->state=="idle")){
+                            accepted=window.item->face.offer("curious",.8,window.item->face.gazeX,window.item->face.gazeY,t);
+                            if(accepted){window.item->face.tilt(-.04-.05*strength,t,.8);window.item->face.blink(t);window.lastAcousticEvent=t;}
+                        }
+                        reply={{"ok",true},{"accepted",accepted}};
+                    }
+                    else if(command=="vision_state") {
+                        std::string payload;std::getline(input,payload);auto value=QJsonDocument::fromJson(QByteArray::fromStdString(payload)).object();
+                        if(!value["available"].isBool())throw std::runtime_error("Invalid detector availability");
+                        window.detector={{"available",value["available"]},{"reason",value["reason"].toString().left(160)}};
+                        if(!value["input_available"].isUndefined()&&!value["input_available"].isBool())throw std::runtime_error("Invalid input availability");
+                        window.detector["input_available"]=value["input_available"].toBool();
+                        for(const char* key:{"faces","hands","inference_ms","capture_to_detect_ms","frames","last_frame_at","generation"}){
+                            double number=value[key].toDouble(0);if(!std::isfinite(number)||number<0||number>1e12)throw std::runtime_error("Invalid detector metric");
+                            window.detector[key]=number;
+                        }
+                        window.detectorAt=t;reply={{"ok",true}};
+                        window.camera->setPassive(window.settings->enabled()&&value["available"].toBool());
+                    }
+                    else if(command=="visual_attention") {
+                        std::string payload;std::getline(input,payload);auto value=QJsonDocument::fromJson(QByteArray::fromStdString(payload)).object();
+                        double at=value["at"].toDouble(-1);
+                        if(!value["active"].isBool()||!std::isfinite(at)||at<t-1||at>t+.25)throw std::runtime_error("Stale or invalid visual attention");
+                        bool allowed=window.settings->enabled() && window.isActive() && window.isExposed() &&
+                            window.camera->passiveStatus()["active"].toBool() && !window.settings->isOpen() && !window.cameraMode && window.searchTurn.isEmpty() &&
+                            (!voiceEnabled||window.hud->state=="idle"||window.hud->state=="disabled"||window.hud->ambient);
+                        auto passive=window.camera->passiveStatus();
+                        bool current=value["generation"]==passive["generation"]&&value["interaction_revision"].toDouble(-1)==double(window.interactionRevision)&&
+                            at>=window.interactionAt&&at>=passive["started_at"].toDouble()&&at>=window.lastVisualAt;
+                        bool accepted=false;
+                        if(!allowed){window.item->face.clearVisual(t);window.item->metrics.cancelVisual();}
+                        else if(!current){reply={{"ok",true},{"accepted",false},{"reason","obsolete capture generation"}};}
+                        else if(!value["active"].toBool()){window.item->face.clearVisual(t);window.item->metrics.cancelVisual();}
+                        else{
+                            auto gaze=value["gaze"].toArray();double x=gaze.size()==2?gaze[0].toDouble(2):2,y=gaze.size()==2?gaze[1].toDouble(2):2;
+                            double tilt=value["tilt"].toDouble(0),hold=value["hold_seconds"].toDouble(.45);
+                            auto name=value["expression"].toString();
+                            if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>1||std::abs(y)>1||!std::isfinite(tilt)||std::abs(tilt)>.2||
+                               !std::isfinite(hold)||hold<.1||hold>.8||(name!="neutral"&&name!="curious"&&name!="content"))throw std::runtime_error("Invalid visual pose");
+                            accepted=window.item->face.visualAttention(name.toStdString(),x,y,tilt,t,std::min(hold,1-(t-at)),value["kind"].toString()=="hand");
+                            if(accepted&&value["kind"].toString()=="hand")window.item->metrics.visualInput(at,value["detected_at"].toDouble(-1));
+                            if(accepted&&value["kind"].toString()=="hand"&&window.hud->ambient&&window.voiceEvent)window.voiceEvent("ambient_cancel");
+                            window.lastVisualAt=at;
+                        }
+                        if(current)window.visual={{"state",value["state"].toString().left(32)},{"accepted",accepted}};
+                        if(reply.isEmpty())reply={{"ok",true},{"accepted",accepted}};
+                    }
                     else if(command=="metrics") { input>>name; if(name!="reset") throw std::runtime_error("metrics reset required"); window.item->metrics.reset(); reply={{"ok",true}}; }
                     else if(command=="sensors") { input>>name; if(name!="on"&&name!="off") throw std::runtime_error("on/off required"); sensors.start(name=="on"); reply={{"ok",true}}; }
                     else if(command=="camera") {
@@ -541,8 +705,9 @@ int main(int argc,char** argv) {
                         QString operation=value["operation"].toString();
                         if(operation=="configure"){
                             double strength=value["strength"].toDouble(-1);if(!value["enabled"].isBool()||strength<.05||strength>.5)throw std::runtime_error("Invalid haptic settings");
-                            window.feedback->configure(value["enabled"].toBool(),strength);window.feedbackPanel->update();
+                            window.feedback->configure(value["enabled"].toBool(),strength);window.settings->update();
                         }else if(operation=="preview"){
+                            if(window.settings->acousticEnabled())events.send(root+"/voice.sock",{{"command","acoustic_suppress"},{"until",t+2}});
                             if(value.contains("pulse_ms")||value.contains("interval_ms")||value.contains("duration_ms")){
                                 auto integer=[&value](const char* key,int low,int high){double number=value[key].toDouble(-1);
                                     if(!std::isfinite(number)||number<low||number>high||number!=std::floor(number))throw std::runtime_error("Invalid bounded haptic pattern");
@@ -551,7 +716,7 @@ int main(int argc,char** argv) {
                                 window.feedback->preview(pulse,interval,duration);
                             }else if(window.feedback->status()["mode"].toString()!="breathing")window.feedback->purr();
                         }
-                        else if(operation=="original"){if(!window.feedback->original())throw std::runtime_error("Could not restore original purr");window.feedbackPanel->update();}
+                        else if(operation=="original"){if(!window.feedback->original())throw std::runtime_error("Could not restore original purr");window.settings->update();}
                         else if(operation=="stop")window.feedback->stop();
                         else if(operation!="status")throw std::runtime_error("Invalid haptic operation");
                         reply=window.feedback->status();reply["ok"]=true;
@@ -573,6 +738,7 @@ int main(int argc,char** argv) {
                         const QStringList allowed={"searching","reading","opening","looking","paused","starting","idle","listening","transcribing","thinking","speaking","error","disabled"};
                         if(!allowed.contains(state)||message.size()>80)throw std::runtime_error("Invalid voice state");
                         bool changed=window.hud->state!=state;
+                        window.hud->ambient=value["ambient"].toBool(false);
                         window.hud->setState(state,message);
                         if(changed&&(state=="listening"||state=="thinking"||state=="speaking"||state=="opening"||state=="looking"||state=="searching"||state=="reading")) {
                             std::string expression=(state=="thinking"||state=="searching"||state=="reading")?"focused":state=="speaking"?"happy":"curious";
@@ -627,6 +793,13 @@ int main(int argc,char** argv) {
                 if(size>sizeof(sa_family_t)) sendto(controls.fd,bytes.data(),bytes.size(),MSG_NOSIGNAL,reinterpret_cast<sockaddr*>(&peer),size);
             }
         });
+        QTimer visionWatchdog;
+        QObject::connect(&visionWatchdog,&QTimer::timeout,&app,[&]{
+            if(window.detector["available"].toBool()&&mono()-window.detectorAt>3){
+                window.detector["available"]=false;window.detector["reason"]="Local vision worker is unresponsive";
+                window.camera->setPassive(false);window.item->face.clearVisual(mono());
+            }
+        });visionWatchdog.start(500);
         QObject::connect(&window,&QQuickWindow::afterAnimating,&app,[&]{window.item->advance();});
         QObject::connect(&window,&QQuickWindow::frameSwapped,&window,[&]{window.update();});
         if(showcase) window.item->face.setShowcase(true,mono());

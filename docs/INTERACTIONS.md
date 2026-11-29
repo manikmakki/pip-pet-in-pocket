@@ -2,6 +2,34 @@
 
 [README](../README.md) · [Build](BUILD.md) · [Architecture](ARCHITECTURE.md)
 
+## Settings and passive awareness
+
+Touch the screen to reveal the bottom-right settings gear. The gear hides after
+eight seconds without interaction. Opening it shows a face overlay with purr
+controls and separate **Passive vision** and experimental **Sound awareness**
+toggles. Each starts off and remembers its choice across launches. Ordinary
+touch continues to elicit the existing face response; settings buttons consume
+their own interaction.
+
+With vision enabled, a green **Camera awareness** indicator remains visible
+while the camera runs. Place Pip upright in its portrait cradle. Local anonymous
+face/palm detection can inform brief pursuit, glances, habituation and hand
+anticipation. Existing touch and motion decide whether contact or pickup occurs.
+Explicit camera conversations preempt passive vision; it resumes afterward if
+still enabled and foreground. Backgrounding stops passive capture.
+
+Sound awareness has its own amber activity indicator and local novelty policy.
+It yields to conversation, playback and Pip's haptics. The microphone stays off
+until separately enabled. Real acoustic thresholds/self-noise handling still
+need validation; automated audio tests use synthetic PCM and mocked recorders.
+Isolated phone tests also verify real recorder handoff, self-speech exclusion,
+opt-out and release after a stalled voice worker. They do not assess which desk
+sounds should interest Pip.
+
+Passive images/audio are not saved or sent to the model. Fresh anonymous visual
+counts and attention can inform an explicitly requested conversation. See
+[foreground awareness](PERCEPTION.md) for verified results and remaining review.
+
 ## Touch and conversation
 
 Tap to attract Pip's gaze; drag/pet to elicit contentment; hold gently for a

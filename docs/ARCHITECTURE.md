@@ -16,6 +16,11 @@ flowchart LR
     Web --> Mind
     Mind -->|low-priority offers| Face
     Voice --> Speech[Local Vosk / Piper / eSpeak workers]
+    Camera[Foreground opt-in front camera] --> Vision[Local face/palm worker]
+    Vision --> Local[Deterministic visual attention]
+    Local --> Face
+    Voice --> Acoustic[Optional local acoustic onset policy]
+    Acoustic --> Face
 ```
 
 [`phone-app.py`](../companion/fairphone/phone-app.py) supervises face, mind, and
@@ -48,8 +53,8 @@ decay, and no response to a spontaneous gesture causes escalation.
 Environmental snapshots describe current facts independently of remembered
 experiences. Each observation supplies source, timestamp, confidence, values,
 and connection status. Light is normalized 0–1; motion includes direction and
-strength. Anonymous presence is supported in replay, not implemented as face
-identification on the phone. Stale sources become unknown; startup/reconnection
+strength. Anonymous face/palm detection now has a separate bounded local visual
+attention path; it does not identify people or wake the director. Stale sources become unknown; startup/reconnection
 establish a baseline rather than inventing a change.
 
 Thresholds, persistence, novelty, relevance, cooldowns, and habituation determine
@@ -65,6 +70,15 @@ action results, relevant memories, character context, and capabilities. Decision
 summaries are inspectable explanations, not hidden reasoning transcripts.
 The scripted director and explicit simulated work remain available for replay;
 production does not fabricate completed work.
+
+[`visual_attention.py`](../companion/visual_attention.py) owns short-lived visual
+tracks, interest, habituation, fixation breaks and hand anticipation. The Qt
+camera bridge samples front-camera frames into memory; a separate supervised
+[`vision.py`](../companion/fairphone/vision.py) performs local CPU inference.
+Capture generations, source timestamps and short renderer leases prevent old
+frames from controlling gaze after opt-out, backgrounding or camera preemption.
+The face core keeps touch and deliberate interaction priority. See
+[foreground awareness](PERCEPTION.md) for controls, measurements and limitations.
 
 ## Voice, camera, and web ownership
 
@@ -88,6 +102,23 @@ invented description. Follow-ups can reuse the last image; new visual intents
 request a fresh one. Half-duplex conversation is deliberately not a general
 unbounded tool loop.
 
+Optional sound awareness stays inside the existing voice process as the sole
+microphone owner. Its separate default-off setting allows short local PCM level
+and novelty analysis, with distinct buffers and no recognition/model path. It
+yields before deliberate recording or speech, suppresses self-haptics, and shows
+a separate activity indicator. Real phone recorder handoff, self-speech exclusion,
+foreground release and remembered opt-out have isolated device coverage.
+
+Passive capture uses `pip-guard --lease-stdin` with an absolute monotonic deadline
+on stdin (eight-byte little-endian nanoseconds). No recorder starts before a
+valid grant. Voice renews only through its last confirmed foreground/consent
+sample plus 500 ms; queued old grants cannot extend that deadline. The small
+guard process closes and reaps its recorder independently if voice stalls, the
+lease expires or its pipe closes. Parent death also kills the guarded recorder.
+Ordinary capture/playback keep the existing direct-exec guard. Native sound
+status expires after two seconds without a heartbeat, including the activity
+indicator. This watchdog does not analyze audio or introduce another input owner.
+
 [`web_tool.py`](../companion/web_tool.py) runs in a disposable guarded worker.
 Explicit search intents or the director can request one bounded handoff, then
 receive evidence for the same turn. At most four results and two pages are used;
@@ -104,6 +135,10 @@ part of this tool. Provider-specific DDGS adaptation is isolated in this module.
 | --- | --- |
 | Identity, touch counts/preferences, bounded activity state | Atomic local character checkpoint with last-good recovery |
 | Sensor calibration | Separate compact retained statistics, revalidated on startup |
+| Passive-perception opt-in | Separate persistent application preferences; off for a fresh profile |
+| Passive camera frames / ambient PCM | Bounded RAM only; not retained or sent to a model |
+| Anonymous visual tracks / acoustic habituation | Transient process state, discarded on lifecycle/ownership transitions as appropriate |
+| Fresh visual counts and attention | Optional context for explicit conversation; excluded from durable activity episodes |
 | Haptics enabled/strength and purr profile | Separate local settings; not character memories |
 | Raw microphone PCM | Bounded RAM buffers; not sent to the model |
 | Recognized text, replies, latest session image | Temporary context; text/image input goes to the configured model |

@@ -9,6 +9,7 @@ from pathlib import Path
 import select
 import signal
 import socket
+import struct
 import subprocess
 import time
 import uuid
@@ -16,6 +17,7 @@ import wave
 
 from speech import Voice, Vosk
 from web_tool import validate_result
+from acoustic import AcousticAwareness
 
 
 class Peer:
@@ -71,16 +73,130 @@ class VoiceService:
         self.state={'state':'starting','message':'Waking up','turn_id':None,'last_transcript':'',
                     'last_reply':'','recognizer_ready':False,'audio_retained':False,
                     'stt':None,'tts':None,'last_error':None,'turns_completed':0}
+        self.passive_capture=None;self.passive_pcm=bytearray();self.acoustic=AcousticAwareness()
+        self.acoustic_body=None;self.acoustic_body_at=0;self.acoustic_resume=0
+        self.acoustic_suppressed=0;self.acoustic_retry=0;self.acoustic_fault=None
+        self.acoustic_reported=None;self.acoustic_report_at=0;self.passive_read_at=0
+        self.acoustic_reason='Sound awareness is off'
 
     def _load(self):return Vosk(self.assets),Voice(self.assets)
     def guarded(self,arguments):return [str(Path(__file__).with_name('pip-guard')),*arguments]
+    def _stop_passive(self,reason='Explicit interaction',settle=.3):
+        """Close the optional idle recorder before another microphone owner starts.
+
+        Termination has a short bounded budget. If even SIGKILL cannot be reaped,
+        keep the handle and fail closed rather than start a competing recorder.
+        """
+        self.acoustic_reason=reason
+        self.acoustic_resume=max(self.acoustic_resume,time.monotonic()+settle)
+        self.passive_pcm.clear();self.acoustic.pause()
+        process=self.passive_capture
+        if process is None:return True
+        if process.poll() is None:
+            try:
+                process.terminate()
+                try:process.wait(timeout=.03)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    try:process.wait(timeout=.03)
+                    except subprocess.TimeoutExpired:
+                        self.acoustic_fault='Microphone teardown unavailable'
+                        return False
+            except OSError:
+                if process.poll() is None:return False
+        process.stdout.close()
+        if process.stdin:process.stdin.close()
+        self.passive_capture=None
+        return True
+
+    def _acoustic_status(self,now):
+        value={'active':self.passive_capture is not None and self.passive_capture.poll() is None,
+               'available':self.acoustic_fault is None,'reason':self.acoustic_reason,
+               'events':self.acoustic.events,'level':round(self.acoustic.level,4)}
+        signature=(value['active'],value['available'],value['reason'])
+        if signature!=self.acoustic_reported or now-self.acoustic_report_at>=1:
+            self.body.request('acoustic_state '+json.dumps(value))
+            self.acoustic_reported=signature;self.acoustic_report_at=now
+        return value
+
+    def _acoustic_tick(self,now):
+        body=self.acoustic_body
+        fresh=isinstance(body,dict) and now-self.acoustic_body_at<=.5
+        settings=body.get('settings') if fresh else None
+        opted=isinstance(settings,dict) and settings.get('passive_acoustic') is True
+        foreground=fresh and body.get('visible') is True and body.get('active') is True
+        haptics=body.get('haptics') if fresh else None
+        own_haptic=isinstance(haptics,dict) and haptics.get('active') is True
+        busy=(self.capture or self.session or self.playback or self.turn or self.future or self.pending_pcm
+              or self.pending_speech or self.web_process or self.state['state']!='idle')
+        if not self.running or not opted or not foreground:
+            self._stop_passive('Sound awareness is off' if not opted else 'Sound awareness paused')
+        elif own_haptic or now<self.acoustic_suppressed:
+            self._stop_passive('Pausing for Pip\'s own sounds')
+        elif busy:
+            self._stop_passive('Explicit interaction')
+        elif now<self.acoustic_resume:
+            self._stop_passive('Settling',settle=0)
+        elif now<self.acoustic_retry:
+            self._stop_passive('Microphone unavailable',settle=0)
+        else:
+            if self.passive_capture is None:
+                try:
+                    environment=dict(os.environ,XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}')
+                    self.passive_capture=subprocess.Popen(self.guarded(['--lease-stdin','parecord','--raw','--format=s16le',
+                        '--rate=16000','--channels=1','--device=source.primary_input']),stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,env=environment)
+                    os.set_blocking(self.passive_capture.stdout.fileno(),False)
+                    os.set_blocking(self.passive_capture.stdin.fileno(),False)
+                    self.passive_read_at=now;self.acoustic_fault=None
+                except OSError:
+                    self._stop_passive('Microphone unavailable')
+                    self.acoustic_fault='Microphone capture unavailable';self.acoustic_retry=now+5
+            if self.passive_capture is not None:
+                if self.passive_capture.poll() is not None:
+                    self._stop_passive('Microphone unavailable')
+                    self.acoustic_fault='Microphone capture unavailable';self.acoustic_retry=now+5
+                elif now-self.passive_read_at>.4:
+                    self._stop_passive('Discarding delayed audio')
+                else:
+                    self.acoustic_reason='Local sound awareness'
+                    try:
+                        # Never renew past the cached foreground/consent expiry.
+                        # The guard closes capture independently if this worker stalls.
+                        grant=struct.pack('<Q',int((self.acoustic_body_at+.5)*1e9))
+                        if os.write(self.passive_capture.stdin.fileno(),grant)!=len(grant):raise OSError('Incomplete capture lease')
+                        self._read_passive(now)
+                    except OSError:
+                        self._stop_passive('Microphone unavailable')
+                        self.acoustic_fault='Microphone capture unavailable';self.acoustic_retry=now+5
+        self._acoustic_status(now)
+
+    def _read_passive(self,now):
+        # No utterance buffer, recognizer, text, worker queue, or file is involved.
+        # Bound each drain to 400 ms; a backed-up pipe is discarded wholesale.
+        self.passive_read_at=now
+        block=bytearray()
+        while len(block)<12800:
+            try:chunk=os.read(self.passive_capture.stdout.fileno(),min(4096,12800-len(block)))
+            except BlockingIOError:break
+            if not chunk:break
+            block.extend(chunk)
+        if len(block)>=12800:
+            self._stop_passive('Discarding delayed audio');return
+        self.passive_pcm.extend(block)
+        while len(self.passive_pcm)>=1600:
+            pcm=bytes(self.passive_pcm[:1600]);del self.passive_pcm[:1600]
+            event=self.acoustic.feed(pcm,now)
+            if event:self.body.request('acoustic_event '+json.dumps(event))
+
     def display(self,state,message=''):
         self.state.update(state=state,message=message)
-        self.body.request('voice_state '+json.dumps({'state':state,'message':message},ensure_ascii=False))
+        self.body.request('voice_state '+json.dumps({'state':state,'message':message,'ambient':self.ambient is not None},ensure_ascii=False))
         if self.presentation_turn and state in ('searching','reading','thinking','speaking'):
             self.present('update',phase=message or state)
 
     def cancel(self):
+        self._stop_passive()
         self.present('dismiss');self.presentation_turn=None;self.ambient=None
         self.generation+=1
         self.notice_until=0
@@ -115,6 +231,7 @@ class VoiceService:
             self.display('error','Speech is still waking up');self.notice_until=time.monotonic()+2
             return {'ok':False,'error':'Recognizer not ready'}
         self.cancel()
+        if not self._stop_passive():return {'ok':False,'error':'Microphone unavailable'}
         self.state.update(last_error=None,last_transcript='',last_reply='',turn_id=None)
         environment=dict(os.environ,XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}')
         self.capture=subprocess.Popen(self.guarded(['parecord','--raw','--format=s16le','--rate=16000',
@@ -163,6 +280,7 @@ class VoiceService:
     def _submit(self,text,visual=None):
         if not isinstance(text,str) or not text.strip() or len(text)>1000:
             return {'ok':False,'error':'Expected 1–1000 characters'}
+        self._stop_passive()
         self.turn=uuid.uuid4().hex;self.state['turn_id']=self.turn
         self.state['last_transcript']=text.strip()
         reply=self.mind.request({'command':'converse','turn_id':self.turn,'text':text.strip(),
@@ -190,7 +308,7 @@ class VoiceService:
         self.ambient_ids.append(episode);self.ambient_ids=self.ambient_ids[-32:]
         body=self.body.request('status')
         if (self.session or self.turn or self.capture or self.playback or self.future or self.state['state']!='idle'
-                or not body.get('active') or not body.get('visible')):
+                or body.get('following_hand') or not body.get('active') or not body.get('visible')):
             return {'ok':True,'accepted':False,'reason':'explicit interaction or unavailable body'}
         self.ambient={'id':episode,'expires_at':expires}
         self._speak(text)
@@ -368,6 +486,8 @@ class VoiceService:
     def _listen_session(self):
         if not self.session or not self.session['ready'] or self.session['muted']:return
         if self.future is not None:return
+        if not self._stop_passive():
+            self.close_session('Microphone is resting');return
         self.resume_at=0;self.stream=self.recognizer.stream();self.stream_final=False
         self.pcm.clear()
         self.capture=subprocess.Popen(self.guarded(['parecord','--raw','--format=s16le','--rate=16000',
@@ -382,6 +502,7 @@ class VoiceService:
         self.pcm.clear();self.stream=None;self.stream_final=False
 
     def _speak(self,text):
+        self._stop_passive('Pip is speaking')
         self.present('update',answer=text if len(text)<=220 else text[:217]+'…')
         self._clear_frame()
         if self.future is not None:
@@ -445,6 +566,8 @@ class VoiceService:
         if now>=self.next_health:
             self.next_health=now+.2
             body=self.body.request('status')
+            self.acoustic_body=body if body.get('ok') else None
+            self.acoustic_body_at=now
             self.health_failures=0 if body.get('ok') else self.health_failures+1
             camera_busy=self.session and ((not self.session['ready'] and now<self.session['deadline']) or (self.frame_deadline and now<self.frame_deadline))
             if self.health_failures>=2 and not camera_busy:
@@ -501,9 +624,18 @@ class VoiceService:
             else:self.display('idle','Hold to talk')
         if self.notice_until and now>=self.notice_until and self.capture is None and self.future is None:
             self.notice_until=0;self.display('idle','Hold to talk')
+        self._acoustic_tick(time.monotonic())
 
     def command(self,message):
         command=message.get('command')
+        if command=='acoustic_suppress':
+            now=time.monotonic();until=message.get('until')
+            if type(until) not in (int,float) or not now<=until<=now+2:
+                return {'ok':False,'error':'Invalid acoustic suppression deadline'}
+            self.acoustic_suppressed=max(self.acoustic_suppressed,until)
+            self._stop_passive('Pausing for Pip\'s own sounds')
+            self._acoustic_status(now)
+            return {'ok':True}
         if message.get('event')=='camera':self.camera_event(message);return {'ok':True}
         if command=='ambient_cancel':
             if self.ambient:self.cancel();self.display('idle','Hold to talk')
@@ -513,7 +645,8 @@ class VoiceService:
             if self.turn or self.playback or self.future:self.cancel();self.display('idle','Hold to talk')
             else:self.present('dismiss');self.presentation_turn=None;self.set_sources([])
             return {'ok':True}
-        if command=='status':return dict(self.state,ok=True,capturing=self.capture is not None,session=self.session,session_metrics=self.session_metrics,sources=self.sources,web_running=self.web_process is not None)
+        if command=='status':return dict(self.state,ok=True,capturing=self.capture is not None,session=self.session,session_metrics=self.session_metrics,sources=self.sources,web_running=self.web_process is not None,
+            acoustic={'active':self.passive_capture is not None,'events':self.acoustic.events,'level':self.acoustic.level,'reason':self.acoustic_reason})
         if command=='session_start':return self.start_session(message.get('text'))
         if command in ('session_close','background'):return self.close_session() if self.session else self.command({'command':'cancel'})
         if command=='camera_switch':return self.switch_camera()
@@ -547,6 +680,7 @@ class VoiceService:
             while self.running:
                 readers=[self.server]
                 if self.capture:readers.append(self.capture.stdout)
+                if self.passive_capture:readers.append(self.passive_capture.stdout)
                 readable,_,_=select.select(readers,[],[],.03)
                 if self.server in readable:
                     for _ in range(16):
@@ -559,6 +693,7 @@ class VoiceService:
                             except OSError:pass
                 self.tick()
         finally:
+            self._stop_passive('Stopped')
             if self.session:self.close_session()
             else:self.cancel()
             self.pool.shutdown(wait=True,cancel_futures=True)

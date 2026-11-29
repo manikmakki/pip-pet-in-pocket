@@ -97,6 +97,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('explicit conversation',self.runtime.last_error)
         self.assertEqual(self.runtime._replies,{})
 
+    def test_passive_visual_context_is_fresh_transient_and_never_wakes_director(self):
+        self.settle();count=len(self.director.requests)
+        self.runtime.passive_visual={'at':101,'available':True,'faces':1,'hands':1,
+                                     'attention':'anticipate','track_id':12,'raw':'excluded'}
+        self.settle(101)
+        self.assertEqual(len(self.director.requests),count)
+        before=self.runtime.persistent(101)
+        self.runtime.converse('What have you noticed?','passive-context',101.1)
+        self.settle(101.1)
+        context=self.director.requests[-1]['passive_visual']
+        self.assertEqual(context['faces'],1);self.assertEqual(context['hands'],1)
+        self.assertNotIn('raw',context);self.assertNotIn('track_id',context)
+        for key in ('activity','suspended','episodes','summary'):
+            self.assertEqual(before[key],self.runtime.persistent(102)[key])
+        self.runtime.converse('And now?','stale-context',105);self.settle(105)
+        self.assertNotIn('passive_visual',self.director.requests[-1])
+        self.assertNotIn('passive_visual',self.runtime.persistent(105))
+
     def test_camera_session_is_not_checkpointed_and_resumes_prior_activity(self):
         self.settle();before=self.runtime.persistent(100)
         self.runtime.begin_session('camera-session',101)

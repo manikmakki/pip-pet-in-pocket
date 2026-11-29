@@ -35,8 +35,9 @@ API base, usually `/v1`, and be reachable **from the phone**. The example's
 `127.0.0.1` means the phone itself after installation; replace it with your
 reachable server address when hosting elsewhere. Set the exact model ID exposed
 by your server. The director requests structured JSON-schema chat output; the
-server/model must support that contract. Vision also requires an image-capable
-model and compatible multimodal chat input. The tested transport has no
+server/model must support that contract. Explicit camera conversations also
+require an image-capable model and compatible multimodal chat input. Passive
+face/hand perception runs locally and has no LLM requirement. The tested transport has no
 API-key/authentication configuration.
 
 `config.local.json` is ignored by Git. The assembler requires it unless an
@@ -68,8 +69,16 @@ The assembler defaults to cache `/tmp/pip-foundation-cache` and output
 `/tmp/pip-foundation-app`; `--cache`, `--output`, and `--config` override those.
 It verifies pinned asset SHA-256 values from
 [the speech manifest](../companion/fairphone/speech-assets/foundation-manifest.json)
-and [the web manifest](../companion/fairphone/speech-assets/web-manifest.json),
+and [the web manifest](../companion/fairphone/speech-assets/web-manifest.json), plus
+[the vision manifest](../companion/fairphone/vision-assets/manifest.json),
 extracts dependencies locally, and compiles the original greeting JSON track.
+Vision's ARM64 OpenCV/NumPy wheels are extracted into `assets/vision/python`,
+separate from neural voice dependencies. YuNet face and MediaPipe palm ONNX
+models go into `assets/vision/models`; licenses and source provenance go into
+`assets/vision/provenance`. The assembler includes `vision.py`, the shared
+`visual_attention.py`, and `acoustic.py`; the supervisor starts the vision worker
+independently. Optional sound awareness uses the existing voice service and
+PulseAudio recorder; it adds no downloaded recognition model.
 Models, extracted packages, and compiled clips do not belong in Git.
 
 ## Install and operate
@@ -92,6 +101,21 @@ runtime replacement. A first full runtime transfer is large; keep USB connected.
 The launcher and audio/Qt platform paths currently assume the Ubuntu Touch
 `phablet` user. Closing the window ends the session; reopening starts a new one.
 The supervisor's shared lock prevents multiple active Pip/Motor Lab sessions.
+
+Passive vision and sound awareness start disabled on a fresh profile. Touch the face to
+reveal the settings gear, open **Pip settings**, and choose **Passive vision**.
+The independent `passive_vision` and `passive_acoustic` preferences persist in
+`preferences.json` beside the haptics settings, not
+in the character's learned state. Runtime replacement preserves these settings.
+A green camera-awareness indicator remains visible while passive camera capture
+is active; an amber sound-awareness indicator identifies optional microphone
+capture. Capture pauses when Pip leaves the foreground or an explicit session
+owns the relevant sensor. Sound awareness yields to push-to-talk and playback,
+uses local onset detection without speech recognition, and retains no passive
+recording. Its actual phone thresholds/self-noise rejection and microphone
+handover still require separately opted-in validation; no passive microphone
+was opened during the visual proof. See [Perception](PERCEPTION.md) for placement, controls, and
+the distinction between local detection and optional conversation context.
 
 ## Motor Lab
 
@@ -116,6 +140,7 @@ profile target. Applying or reverting is atomic and preserves disabled feedback.
 | `~/.local/state/pip-phone/character/` | Character identity, learning, bounded activity state |
 | `~/.local/state/pip-phone/calibration.json` | Sensor calibration, revalidated after restart |
 | `~/.local/state/pip-phone/feedback.json` | Master haptics enabled/strength preferences |
+| `~/.local/state/pip-phone/preferences.json` | Independent passive-vision/acoustic opt-ins and settings schema version |
 | `~/.local/state/pip-phone/purr-profile.json` | Explicit breathing/original purr selection |
 | `~/.local/share/pip-motor-lab/` | Optional lab runtime |
 | `~/.local/state/pip-motor-lab/` | Separate manual settings and saved lab profile |
@@ -127,4 +152,6 @@ stop Pip and restore the `.previous` runtime through ADB, or reinstall a known
 working build; retain `~/.local/state/pip-phone/` to preserve learning. The last
 session diagnostics are in `~/.local/state/pip-phone/last-session.json`.
 A dead speech worker leaves the face available; restarting the app recovers it.
+A missing or failed vision dependency similarly leaves ordinary companion
+behavior available and reports detection as unavailable in settings.
 No OS driver or audio-policy repair is part of this installer.

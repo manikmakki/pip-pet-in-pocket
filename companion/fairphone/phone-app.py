@@ -64,7 +64,7 @@ def main():
         discovery=args.state_dir/'runtime.json'
         discovery.write_text(json.dumps({'runtime':directory,'pid':os.getpid(),'started_at':time.time()}))
         os.chmod(discovery,0o600)
-        logs={name:bytearray() for name in ('mind','face','voice')}
+        logs={name:bytearray() for name in ('mind','face','voice','vision')}
         client=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
         client.bind(str(session/'supervisor.sock'));client.settimeout(.4)
         def command(peer,value):
@@ -101,8 +101,9 @@ def main():
                 time.sleep(.05)
             else:raise RuntimeError('Face or mind did not become ready')
             launch('voice',['python3',str(root/'voice.py'),'--runtime',directory,'--assets',str(root/'assets')])
+            launch('vision',['python3',str(root/'vision.py'),'--runtime',directory,'--assets',str(root/'assets')])
             command('face','sensors on')
-            started=time.monotonic();next_status=0;last_children=None;voice_failed=False
+            started=time.monotonic();next_status=0;last_children=None;voice_failed=False;vision_failed=False
             while running and (not args.duration or time.monotonic()-started<args.duration):
                 drain_logs()
                 if processes['face'].poll() is not None:break
@@ -111,6 +112,11 @@ def main():
                     command('face','camera '+json.dumps({'operation':'stop'}))
                     command('mind',{'command':'session_close'})
                     command('face','voice_state '+json.dumps({'state':'disabled','message':'Tap and pet still work'}))
+                    command('face','acoustic_state '+json.dumps({'active':False,'available':False,'reason':'Sound awareness is unavailable'}))
+                if processes['vision'].poll() is not None and not vision_failed:
+                    vision_failed=True
+                    command('face','vision_state '+json.dumps({'available':False,'reason':'Local vision worker stopped'}))
+                    command('face','visual_attention '+json.dumps({'active':False,'at':time.monotonic()}))
                 if time.monotonic()>=next_status:
                     next_status=time.monotonic()+5
                     metadata={'pid':os.getpid(),'runtime':directory,
@@ -121,6 +127,7 @@ def main():
                 time.sleep(.1)
         finally:
             command('voice',{'command':'stop'})
+            command('vision',{'command':'stop'})
             command('mind',{'command':'stop'})
             command('face','stop')
             for process in processes.values():

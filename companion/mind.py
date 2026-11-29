@@ -177,6 +177,10 @@ def run(args):
             if attention is None or not attention.conversation_enabled:
                 raise ValueError('Conversation is not enabled')
             if cmd=='converse':
+                # Recheck current capture permission for deliberate context use;
+                # the periodic body cache may predate an opt-out or backgrounding.
+                current_body=body.request('status')
+                attention.passive_visual=current_body.get('passive_visual') if current_body and current_body.get('ok') else None
                 visual=message.get('visual')
                 if visual is not None:
                     from llm import validate_visual
@@ -280,7 +284,7 @@ def run(args):
             quiet = character.quiet_hours(now) or now < character.state['quiet_until']
             if environment:
                 active=bool(body_state and body_state.get('active') and body_state.get('visible'))
-                blocked=bool(not body_state or body_state.get('voice_state')!='idle' or (body_state.get('camera') or {}).get('open') or (attention and attention._conversation))
+                blocked=bool(not body_state or body_state.get('following_hand') or body_state.get('voice_state')!='idle' or (body_state.get('camera') or {}).get('open') or (attention and attention._conversation))
                 environment.controls(now,active,blocked,quiet)
                 environment.tick(now)
                 for reaction in environment.take_reactions():

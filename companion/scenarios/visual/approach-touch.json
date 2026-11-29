@@ -1,0 +1,91 @@
+{
+  "name": "visual-approach-touch",
+  "engine": "visual",
+  "duration": 5,
+  "streams": [
+    {
+      "kind": "face",
+      "box": [
+        0.2,
+        0.12,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "kind": "hand",
+      "from": 0.3,
+      "until": 1,
+      "box": [
+        0.6,
+        0.5,
+        0.1,
+        0.12
+      ],
+      "end_box": [
+        0.45,
+        0.35,
+        0.28,
+        0.35
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "at": 1.3,
+      "touching": true
+    },
+    {
+      "at": 1.8,
+      "touching": false
+    }
+  ],
+  "checks": [
+    {
+      "label": "Face attention shifts toward a hand",
+      "after": 0.3,
+      "before": 0.7,
+      "match": {
+        "kind": "hand"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Apparent hand growth prompts anticipation",
+      "before": 1,
+      "match": {
+        "state": "anticipate"
+      },
+      "at_least": 2
+    },
+    {
+      "label": "Detection loss ends hand following without fabricating touch",
+      "after": 1.05,
+      "before": 1.25,
+      "match": {
+        "state": "idle",
+        "active": false
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Physical touch releases the visual lease",
+      "after": 1.3,
+      "before": 1.7,
+      "match": {
+        "state": "suppressed",
+        "active": false
+      },
+      "at_least": 4
+    },
+    {
+      "label": "A fresh face is reacquired after physical contact",
+      "after": 1.8,
+      "before": 2.2,
+      "match": {
+        "kind": "face"
+      },
+      "at_least": 1
+    }
+  ]
+}

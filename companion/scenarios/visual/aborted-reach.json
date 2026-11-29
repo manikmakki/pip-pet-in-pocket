@@ -1,0 +1,62 @@
+{
+  "name": "visual-aborted-reach",
+  "engine": "visual",
+  "duration": 4,
+  "streams": [
+    {
+      "kind": "face",
+      "box": [
+        0.25,
+        0.15,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "kind": "hand",
+      "from": 0.3,
+      "until": 0.8,
+      "box": [
+        0.5,
+        0.4,
+        0.23,
+        0.28
+      ],
+      "end_box": [
+        0.6,
+        0.45,
+        0.1,
+        0.12
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "label": "A retreating hand is observed",
+      "after": 0.4,
+      "before": 0.8,
+      "match": {
+        "state": "retreat",
+        "kind": "hand"
+      },
+      "at_least": 2
+    },
+    {
+      "label": "Face attention resumes after a quiet pause",
+      "after": 1.9,
+      "before": 2.5,
+      "match": {
+        "kind": "face",
+        "state": "attend"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "An aborted reach does not fabricate physical interaction",
+      "match": {
+        "state": "suppressed"
+      },
+      "at_most": 0
+    }
+  ]
+}

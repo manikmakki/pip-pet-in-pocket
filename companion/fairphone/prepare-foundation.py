@@ -30,6 +30,7 @@ def main():
     args.cache.mkdir(parents=True,exist_ok=True);args.output.mkdir(parents=True,exist_ok=True)
     manifest=json.loads((source/'speech-assets/foundation-manifest.json').read_text())
     manifest['files']+=json.loads((source/'speech-assets/web-manifest.json').read_text())['files']
+    manifest['files']+=json.loads((source/'vision-assets/manifest.json').read_text())['files']
     assets=args.output/'assets';assets.mkdir(exist_ok=True)
     for entry in manifest['files']:
         file=args.cache/entry['name']
@@ -52,21 +53,22 @@ def main():
             with zipfile.ZipFile(file) as archive:
                 name=next(n for n in archive.namelist() if n.endswith('/libvosk.so'))
                 (assets/'runtime').mkdir(exist_ok=True);(assets/'runtime/libvosk.so').write_bytes(archive.read(name))
-        elif kind=='web-wheel':
-            destination=assets/'web/python';destination.mkdir(parents=True,exist_ok=True)
+        elif kind in ('web-wheel','vision-wheel'):
+            destination=assets/('vision/python' if kind=='vision-wheel' else 'web/python');destination.mkdir(parents=True,exist_ok=True)
             with zipfile.ZipFile(file) as archive:archive.extractall(destination)
         elif kind in ('vosk-model','neural-wheel'):
             destination=assets/('runtime' if kind=='vosk-model' else 'neural/python')
             destination.mkdir(parents=True,exist_ok=True)
             with zipfile.ZipFile(file) as archive:archive.extractall(destination)
-        elif kind=='neural-model':
+        elif kind in ('neural-model','vision-model'):
             target=assets/entry['destination'];target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(file,target)
         elif kind=='fixture':shutil.copyfile(file,args.output/entry['destination'])
         else:raise ValueError('Unknown asset kind')
-    for name in ['mind.py','continuity.py','activity.py','perception.py','llm.py','web_tool.py','environment.py','environment-policy.json','personality.json']:
+    for name in ['mind.py','continuity.py','activity.py','perception.py','visual_attention.py','acoustic.py','llm.py','web_tool.py','environment.py','environment-policy.json','personality.json']:
         shutil.copyfile(root/name,args.output/name)
-    for name in ['phone-app.py','voice.py','speech.py','pip.svg','camera-view.qml','haptics.qml','purr.js']:
+    for name in ['phone-app.py','voice.py','vision.py','measure-tracking.py','speech.py','pip.svg','camera-view.qml','haptics.qml','purr.js']:
         shutil.copyfile(source/name,args.output/name)
+    shutil.copytree(source/'vision-assets',assets/'vision/provenance',dirs_exist_ok=True)
     for name in ['phone-face','pip-guard']:shutil.copy2(root/'build'/name,args.output/name)
     shutil.copyfile(config_path,args.output/'config.json')
     subprocess.run([sys.executable,str(root/'compile-clip.py'),str(root/'clips/hello.json'),str(args.output/'hello.faceclip')],check=True)

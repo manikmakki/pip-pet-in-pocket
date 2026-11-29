@@ -37,7 +37,10 @@ def replay_checks(root):
     from replay import run_scenario
 
     results = []
-    for name in ('desk', 'wearable', 'repetition', 'touch', 'quiet', 'recovery'):
+    visual=sorted((root/'scenarios/visual').glob('*.json'))
+    require(len(visual)>=4, 'Visual replay fixtures are missing')
+    names=['desk','wearable','repetition','touch','quiet','recovery']+['visual/'+p.stem for p in visual]
+    for name in names:
         first, second = run_scenario(name), run_scenario(name)
         require(first['passed'], f'{name}: acceptance checks failed: {first["checks"]}')
         require(first == second, f'{name}: replay was not deterministic')
@@ -192,7 +195,7 @@ def main():
     candidates = (Path(__file__).resolve().parent, Path(__file__).resolve().parent.parent)
     root = (args.runtime_root or next((p for p in candidates if (p/'mind.py').is_file()),
                                       candidates[-1])).resolve()
-    required = ('mind.py', 'continuity.py', 'perception.py', 'activity.py', 'replay.py',
+    required = ('mind.py', 'continuity.py', 'perception.py', 'activity.py', 'replay.py', 'visual_attention.py', 'visual_replay.py', 'acoustic.py',
                 'personality.json', 'scenarios')
     missing = [name for name in required if not (root/name).exists()]
     if missing:

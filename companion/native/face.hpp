@@ -52,6 +52,10 @@ class Face {
     void setBaseline(const std::string &name, double now);
     bool offer(const std::string &name, double duration, float x, float y, double now);
     bool offerGreeting(const Clip *clip, double now);
+    bool visualAttention(const std::string &name, float x, float y, float tilt, double now, double duration, bool hand=false);
+    bool followingHand(double now) const;
+    void clearVisual(double now);
+    void tilt(float angle, double now, double duration);
     std::vector<FaceEvent> takeEvents();
     Pose pose() const;
     std::string status(double now) const;
@@ -74,6 +78,13 @@ class Face {
     const Clip *clip_ = nullptr;
     std::string baseline_;
     double baselineUntil_ = 0;
+    double visualUntil_ = 0;
+    float visualX_ = 0, visualY_ = 0, visualTilt_ = 0, headTilt_ = 0;
+    std::string visualExpression_ = "neutral";
+    bool visualHand_ = false;
+    bool ambientOffer_ = false;
+    double tiltUntil_ = 0;
+    float expressiveTilt_ = 0;
     std::vector<FaceEvent> events_;
     float totalTravel_ = 0, travelX_ = 0, travelY_ = 0;
     bool gesturePhysical_ = true, doubleTap_ = false;

@@ -86,6 +86,11 @@ def run_scenario(path_or_dict, action_sink=None, event_sink=None, realtime=False
     elapsed wall time must span the later interruption.
     """
     spec = _scenario(path_or_dict)
+    if spec.get('engine') == 'visual':
+        from visual_replay import run_visual_scenario
+        if any(callback is not None for callback in (action_sink, event_sink, tick_sink)):
+            raise ValueError('Visual fixtures are headless; physical preview callbacks are not supported')
+        return run_visual_scenario(spec, realtime=realtime)
     duration, interval = float(spec['duration']), float(spec.get('tick_seconds', .1))
     if not 0 < interval <= 1 or not 0 <= duration <= 3600:
         raise ValueError('Replay duration must be 0..3600s and tick interval 0..1s.')
@@ -195,7 +200,8 @@ def main():
     parser.add_argument('--output', type=Path, help='Write full JSON trace to this path.')
     parser.add_argument('--realtime', action='store_true', help='Pace virtual events in wall time.')
     args = parser.parse_args()
-    paths = sorted(SCENARIOS.glob('*.json')) if args.scenario == 'all' else [args.scenario]
+    paths = (sorted(SCENARIOS.glob('*.json')) + sorted((SCENARIOS / 'visual').glob('*.json'))
+             if args.scenario == 'all' else [args.scenario])
     results = [run_scenario(path, realtime=args.realtime) for path in paths]
     output = results if args.scenario == 'all' else results[0]
     if args.output:

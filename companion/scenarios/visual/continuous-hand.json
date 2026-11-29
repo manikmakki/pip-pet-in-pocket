@@ -1,0 +1,93 @@
+{
+  "name": "visual-continuous-hand",
+  "engine": "visual",
+  "duration": 12,
+  "streams": [
+    {
+      "kind": "face",
+      "box": [
+        0.2,
+        0.1,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "kind": "hand",
+      "from": 0.3,
+      "until": 8,
+      "box": [
+        0.6,
+        0.4,
+        0.15,
+        0.2
+      ],
+      "end_box": [
+        0.1,
+        0.4,
+        0.15,
+        0.2
+      ]
+    },
+    {
+      "kind": "hand",
+      "from": 9,
+      "until": 11,
+      "box": [
+        0.5,
+        0.3,
+        0.2,
+        0.25
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "at": 5,
+      "touching": true
+    },
+    {
+      "at": 5.3,
+      "touching": false
+    }
+  ],
+  "checks": [
+    {
+      "label": "Visible hand holds attention without timed gaze breaks",
+      "after": 0.3,
+      "before": 4.9,
+      "match": {
+        "kind": "hand",
+        "active": true
+      },
+      "at_least": 44
+    },
+    {
+      "label": "No gaze aversion during a hand-follow episode",
+      "after": 0.3,
+      "before": 4.9,
+      "match": {
+        "state": "avert"
+      },
+      "at_most": 0
+    },
+    {
+      "label": "Contact ends the reach until the hand withdraws",
+      "after": 5.3,
+      "before": 8,
+      "match": {
+        "kind": "hand"
+      },
+      "at_most": 0
+    },
+    {
+      "label": "A new reach works after withdrawal",
+      "after": 9,
+      "before": 10,
+      "match": {
+        "kind": "hand"
+      },
+      "at_least": 8
+    }
+  ]
+}

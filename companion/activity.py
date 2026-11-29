@@ -244,6 +244,7 @@ class ActivityRuntime:
         self._worker = None
         self._restored_elapsed = None
         self.environment=None;self.ambient_out=[];self.episode_attention=False
+        self.passive_visual=None
         self.conversation_enabled=bool(conversation_enabled)
         self._conversation=None
         self._conversation_history=[]
@@ -483,6 +484,14 @@ class ActivityRuntime:
                    'capabilities': {'observe': True, 'expressions': sorted(EXPRESSIONS),
                                     'wait': True, 'rest': True, 'simulated_work': self.simulated,
                                     'speech':self.conversation_enabled and self._conversation is not None}}
+        # Visual sensing never wakes the director. Fresh anonymous facts can
+        # inform a deliberately requested conversation, without entering pursuits
+        # or durable activity episodes. Raw frames and tracking IDs stay local.
+        visual=self.passive_visual
+        if (self._conversation is not None and isinstance(visual,dict) and visual.get('available') is True
+                and isinstance(visual.get('at'),(int,float)) and 0<=now-visual['at']<3):
+            request['passive_visual']={key:copy.deepcopy(visual[key]) for key in
+                ('at','available','faces','hands','attention') if key in visual}
         self._pending.clear()
         self._reason = None
         self._restored_elapsed = None

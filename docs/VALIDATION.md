@@ -27,6 +27,7 @@ python3 companion/test-all.py
 # Optional private report:
 python3 companion/test-all.py --output local-artifacts/host-tests.json
 python3 companion/replay.py all --output /tmp/pip-replays.json
+python3 companion/visual_replay.py all --compare --output /tmp/pip-policy-comparison.json
 python3 companion/fairphone/check-runtime.py --output /tmp/pip-smoke.json
 ```
 
@@ -60,6 +61,149 @@ core without accessing a device.
 
 ## Device tests
 
+### ADR-0 hands-on acceptance — 29 November 2026
+
+The user accepted appropriate hand/face responses and good transitions from
+following into petting, thinking and talking on the installed portrait-cradle
+build. This closes hands-on behavior tuning, including the longer face dwell.
+Paired touch-response and sustained unplugged power/thermal measurements remain
+technical closeout items. Broader physical coverage, precise gaze calibration
+and rotation-responsive UI are tracked in the
+[implementation record](adr/adr-0-implementation.md#8-hands-on-acceptance-and-remaining-follow-ups).
+The earlier results below describe successive stages before this acceptance.
+
+### Perceptive companion build — 28 November 2026
+
+The expanded host runner passed **188 Python checks**, both Node suites, and
+both native executables across **16 suites**. All ten activity/visual replay
+scenarios passed deterministic execution. Acoustic tests used synthetic PCM and
+mocked recorder pipes; these automated tests did not open a passive microphone
+on the phone. The user subsequently enabled sound awareness during hands-on
+review, and live capture/onset status was observed; physical acceptance is open.
+
+An isolated Fairphone run with the model deliberately unreachable passed 23
+settings/capture/lifecycle checks and preserved the production character file
+byte for byte. The two-minute passive-camera workload measured **60.00 fps** and
+**17.12 ms p95** frame interval; its fresh camera-off comparison measured
+**60.00 fps / 16.93 ms**. There were no physical-touch samples in this run.
+The final failure/recovery/still-capture regression passed all 26 checks;
+installation and startup were also verified. Details are recorded in
+[the implementation report](adr/adr-0-implementation.md).
+
+Local inference took approximately **389–399 ms/frame** with one OpenCV CPU
+thread; the worker used **68.3 MiB RSS** and approximately **66.6% of one CPU
+core**. Face/camera RSS was 123.8 MiB. Two public upstream face/palm fixtures also
+passed real ARM64 model execution. These are execution smoke tests, not a
+recognition-accuracy benchmark or a live-person behavior evaluation.
+
+The phone reported 3% battery and Charging during measurement; battery temperature
+rose from 24.9°C to 25.5°C. This short charging run does not establish battery
+life, sustained SoC thermals, or power cost. Gaze alignment, approaching-hand
+continuity, human judgments of naturalness, and actual acoustic performance
+remain open. See [foreground awareness](PERCEPTION.md).
+
+After the continuous-hand correction, a read-only ten-minute foreground
+observation sampled fresh camera data throughout, with unchanged process PIDs
+and stable sampled RSS. Capture-to-detection averaged **154.77 ms** (sampled p95
+**179.19 ms**); the vision worker used **25.52% of one core / 69.50 MiB RSS**.
+Rolling application frame-interval p95 values ranged **16.98–17.75 ms**. This was
+an uncontrolled charging observation with both user-enabled sensors, not a
+paired sensor-cost or hand-entry latency benchmark. See the
+[measurement scope and full resource summary](adr/adr-0-implementation.md#ten-minute-foreground-resource-observation).
+
+In subsequent hands-on review, the user confirmed active hand tracking under
+desk-lamp lighting and good transitions into petting or disengagement. Detection
+had appeared unreliable in poorer lighting. Slight pupil/target misalignment is
+accepted for the current build, with calibration deferred. This is a qualitative
+observation in one setup, rather than a detection benchmark or synchronized
+MTTD/MTTR trial; hold/pickup and broader lighting conditions remain open.
+
+The subsequent audio-lease build passed **207 Python checks across 17 suites**,
+both Node suites and both native face executables. Eight of the Python checks
+compile and exercise the real process guard with disposable host children;
+39 voice checks use synthetic audio and mocked capture. The ARM64 build passed
+with warnings treated as errors.
+
+The isolated acoustic phone runner opens a real microphone with separate test
+settings, cancels every push-to-talk trial before transcription, and plays one
+short locally synthesized utterance. It uses an unreachable model endpoint and
+preserves production character, calibration and sensor/purr settings. Synthetic
+onset metadata exercises the tilt/response gate independently of detection.
+All **33 phone checks passed**. They found and now cover a stalled-owner opt-out
+bug: passive capture requires an expiring lease rather than relying solely on
+the voice event loop. Native sound status also expires instead of leaving its
+activity indicator stale.
+
+The user subsequently reported snappy, appropriate sound responses while Pip
+was in quiet hours, and confirmed that purring still feels good. This is positive
+qualitative review in that setting; purr feel does not separately validate
+rejection of Pip's own vibration noise.
+
+Later ordinary use supplied **775 physical Qt touch-event samples**, with zero
+control events: input-receipt-to-frameSwapped p95 was **33.06 ms**, versus
+**32.66 ms** in the older breathing-purr exercise. Both passive captures were
+active at inspection. These are aggregate observations with different gesture
+mixes, not a paired sensor-cost test or full input-to-photon latency measurement.
+The events are not 775 independent gestures.
+
+The offline visual comparison passed all five fixture checks for the production
+policy. All 21 visual-attention checks and eleven default replays passed; the
+portable runtime checker passed, and all eleven trace hashes matched the earlier
+hand-follow build. The new baseline/reactive/tracking/social references are
+simulation tools; the installed phone's policy and tuning were not changed.
+
+The references also support an isolated live phone trial through
+[`compare-attention-phone.py`](../companion/fairphone/compare-attention-phone.py).
+All five conditions passed **38 device readiness/lifecycle checks**, including
+real camera delivery, factory retention after generation changes, background
+release and opt-out. The smoke report leaves human judgments empty. It preserves
+production character/calibration/sensor/purr files and restores normal Pip.
+The latest host runner passed **214 Python checks across 17 suites**, both Node
+suites and both native face executables. This includes 24 visual checks and 20
+vision transport/observer/factory checks. All eleven default trace hashes still
+matched the earlier hand-follow build before the later face-dwell adjustment.
+That adjustment intentionally changes visual replay timing. See the
+[live trial procedure](PERCEPTION.md#verification-and-outstanding-evaluation).
+
+The participant completed all five one-minute conditions, but initially found
+only the hand-enabled condition clearly reactive. A local numeric probe exposed
+upside-down passive input: only 2/41 original frames met the 0.75 face threshold,
+versus 40/41 after a 180-degree diagnostic rotation. The corrected candidate had
+34/42 frames meet that threshold without a diagnostic rotation. No sensor images
+were saved. A subsequent horizontal-mirror correction addressed the user's
+left/right reversal; the user confirmed both axes, then confirmed face tracking
+and requested longer looks. These are observations in one setup, not an accuracy
+benchmark or a valid ranking of the original five conditions.
+
+The corrected camera passed 31 device regression checks and nine additional
+mirror/generation readiness checks. The face-timing follow-up passed 26 visual
+checks and all eleven replays: first looks target 2.6 seconds (formerly 1.6),
+return glances 1.2 seconds (formerly 0.8). Hand/touch priority remains covered.
+
+Stop normal Pip first, then run on the phone:
+
+```sh
+python3 test-acoustic-phone.py --root /home/phablet/.local/share/pip-companion \
+  --output /tmp/pip-acoustic-proof.json --restore-installed
+```
+
+The restore option launches the installed profile after cleanup even if a check
+fails. No captured sensor audio or transcript is written. Broader room-noise
+conditions, physical purr rejection and longer-term acoustic comfort remain open.
+
+Run the isolated visual proof on the phone with the candidate runtime:
+
+```sh
+python3 test-perceptive-phone.py --root /path/to/runtime \
+  --output /tmp/pip-perceptive-proof.json --duration 120
+```
+
+It opens cameras, temporarily suspends the isolated vision worker to test
+recovery, and captures an explicit still into the temporary runtime. It leaves
+passive acoustic capture disabled and does not use the production character.
+
+### Existing device suites
+
 Hardware suites under `companion/fairphone/test-*.py` are not automatically run
 by the host runner. They require the assembled ARM64 runtime and a working,
 unlocked phone. Some open cameras/microphones, play synthesized speech, contact
@@ -90,6 +234,7 @@ excludes compositor/panel latency. Preview frame delivery is a separate metric.
 | Camera/voice/vision, 600.3 s | 59.30 fps | 17.11 ms | 32.66 ms, 238 samples | Rear ~16–17 fps; front ~19 fps |
 | Mixed web/camera/speech, ~90 s | 59.58 fps by frame-count delta | 16.98 ms final metric | No physical samples | Not separately established in this run |
 | Breathing-purr face/rear/front exercise, 120.55 s | 59.75 fps | 17.59 ms | 32.66 ms, 4,096 retained samples | Rear 9.97 fps; front 19.64 fps at phase end |
+| Passive vision/sound, ordinary-use snapshot | 59.93 cumulative fps | 17.59 ms | 33.06 ms, 775 samples | Passive capture; no preview |
 
 The ten-minute camera run completed ten controlled microphone exchanges without
 extra playback-triggered replies. It recorded 50 intervals over 25 ms, including
@@ -133,7 +278,7 @@ available DSP/NPU inference. STT/TTS are CPU-based and no ML accelerator path wa
 validated. Model inference remains external in the current app.
 
 Battery life, sustained thermals, cellular use, background/screen-off behavior,
-full-duplex audio, wake words, face identity, autonomous camera monitoring,
+full-duplex audio, wake words, face identity, background camera monitoring,
 separate object detection, durable visual/conversation memory, and general
 external tools are unproven or deferred. Current operation is foreground only;
 model answers and web evidence can be wrong. No signed store package or

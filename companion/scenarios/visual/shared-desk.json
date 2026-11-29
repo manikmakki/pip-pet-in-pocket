@@ -1,0 +1,13 @@
+{
+  "name": "visual-shared-desk",
+  "engine": "visual",
+  "duration": 20,
+  "streams": [{"kind": "face", "box": [0.25, 0.15, 0.2, 0.25]}],
+  "checks": [
+    {"label": "A nearby face is acknowledged immediately", "before": 0.3, "match": {"kind": "face", "state": "attend"}, "at_least": 1},
+    {"label": "Persistent presence causes gaze aversion", "match": {"state": "avert"}, "at_least": 10},
+    {"label": "Return glances are demonstrated", "match": {"state": "return_glance"}, "at_least": 2},
+    {"label": "Independent idle remains common", "after": 4, "match": {"state": "idle", "active": false}, "at_least": 60},
+    {"label": "A stationary face does not monopolize gaze", "match": {"kind": "face"}, "at_most": 85}
+  ]
+}

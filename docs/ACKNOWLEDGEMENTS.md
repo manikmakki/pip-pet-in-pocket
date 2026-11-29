@@ -50,17 +50,42 @@ contains manifests/download references, not the extracted binaries or weights.
 | [Vosk](https://github.com/alphacep/vosk-api), small English 0.15 model | On-device CPU speech recognition; pinned runtime 0.3.45 |
 | [Piper](https://github.com/OHF-Voice/piper1-gpl), Amy-low voice | Local neural speech; pinned Piper 1.8.0, model card retained in the assembled runtime |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) and NumPy | CPU neural voice dependencies |
+| [OpenCV Python headless 4.11.0.86](https://pypi.org/project/opencv-python-headless/4.11.0.86/) and [NumPy 2.2.6](https://pypi.org/project/numpy/2.2.6/) | Separate app-local ARM64 CPU runtime for passive vision; no OpenCV camera acquisition or GUI |
+| [YuNet 2023mar](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet) | Anonymous face bounding boxes; MIT model license retained |
+| [MediaPipe palm detector 2023feb](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/palm_detection_mediapipe) | Anonymous palm targets; Apache-2.0 model and preprocessing/SSD-decoding example adapted in `vision.py`; generated anchors and xywh nonmaximum suppression |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) | Local fallback synthesis |
 | [DDGS](https://github.com/deedy5/ddgs), primp, lxml, click | Device-local retrieval and bounded HTML reading |
-| Python, PulseAudio tools, UPower, Lomiri/libhybris | Existing OS runtime/services |
+| Python, PulseAudio tools, UPower, Lomiri/libhybris | Existing OS runtime/services; PulseAudio also supplies separately opted-in local sound-awareness capture |
 
 The complete pinned downloaded set and SHA-256 values are in
 [foundation-manifest.json](../companion/fairphone/speech-assets/foundation-manifest.json)
-and [web-manifest.json](../companion/fairphone/speech-assets/web-manifest.json).
+and [web-manifest.json](../companion/fairphone/speech-assets/web-manifest.json), plus
+[vision-assets/manifest.json](../companion/fairphone/vision-assets/manifest.json).
 Wheel metadata/license files remain in extracted runtimes, Debian packages carry
 copyright notices, and the Amy-low MODEL_CARD is included. The public
 [Vosk audio fixture](https://github.com/alphacep/vosk-api/blob/master/python/example/test.wav)
 is for development verification and is excluded from phone installation.
+
+The vision models are pinned to OpenCV Zoo commit
+`48b10fa505aeb51fbd127fc60a5c660040e823b7`, with immutable URLs and SHA-256
+checks. [Vision provenance](../companion/fairphone/vision-assets/README.md) records
+runtime compatibility, license notices, and CPU-only inference decisions. The
+model notices are kept in source and copied into assembled runtimes alongside
+the extracted wheel notices. Upstream OpenCV Zoo demo GIFs used for host smoke
+tests stay in `/tmp`; they are not installed or checked in.
+Public JPEG samples derived from those demos also verified real face/palm model
+execution on ARM64; they are test fixtures, not a live-human accuracy dataset.
+
+The optional acoustic onset/habituation policy in `companion/acoustic.py` is
+original project code using Python's standard library; it adds no downloaded
+audio model. The existing voice/PulseAudio service owns its capture. Passive
+sound awareness neither runs Vosk nor retains, transmits, or models audio.
+Its microphone boundary has host mock coverage; actual phone microphone
+capture and self-noise/threshold behavior remain unverified.
+
+[ADR-0](adr/adr-0.md) records the animal-inspired attention, habituation, social
+gaze, and hand-interaction research informing this work. Those studies guide
+experiments; they do not validate Pip's resulting behavior or imply endorsement.
 
 ## Licensing
 

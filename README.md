@@ -21,6 +21,12 @@ The earlier Raspberry Pi implementation is no longer included.
   bounded local reactions. A settled room need not produce any commentary.
 - Tunable petting haptics, with a separate Motor Lab. The preferred breathing
   defaults are **24.5 Hz peak, 3.7-second breaths, and 100% depth**.
+- A touch-revealed settings overlay with persistent passive-vision opt-in and
+  existing purr controls. Local face/palm detection drives contextual gaze,
+  face habituation/return glances and continuous hand attention until contact or
+  detection loss. Live capture and lifecycle checks are verified. The user has
+  accepted face/hand responses and transitions into petting, thinking and talking;
+  precise gaze calibration remains deferred.
 - Push-to-talk with local Vosk recognition and Piper/eSpeak synthesis, connected
   to a configurable OpenAI-compatible model server.
 - Explicit camera conversations: “What's this?” opens the rear camera; follow-up
@@ -72,6 +78,11 @@ is lower and reported separately. These are experimental measurements, not
 portability, battery-life, thermal, or recognition-accuracy guarantees. See
 [Validation and limitations](docs/VALIDATION.md).
 
+The experimental [visual-awareness build](docs/PERCEPTION.md) targets a portrait
+phone cradle. Passive vision and sound awareness each start disabled. Optional
+sound awareness has synthetic and mocked ownership coverage; its real microphone
+thresholds and self-noise handling remain unverified.
+
 ## Documentation
 
 | Guide | Contents |
@@ -80,6 +91,7 @@ portability, battery-life, thermal, or recognition-accuracy guarantees. See
 | [Interaction and tuning](docs/INTERACTIONS.md) | Touch, camera, search, environmental reactions, purr controls and backend limits |
 | [Architecture and data](docs/ARCHITECTURE.md) | Face/mind/voice ownership, attention, cancellation, IPC, persistence and privacy |
 | [Validation and limitations](docs/VALIDATION.md) | Reproducible tests, measured results, platform evidence, remaining work |
+| [Foreground visual awareness](docs/PERCEPTION.md) | Settings, local detectors, contextual gaze, privacy, and remaining physical review |
 | [Acknowledgements](docs/ACKNOWLEDGEMENTS.md) | Design influences, upstream guidance, runtime/model provenance and licensing |
 
 Source lives in `companion/`: shared behavior and the face core, plus the Ubuntu

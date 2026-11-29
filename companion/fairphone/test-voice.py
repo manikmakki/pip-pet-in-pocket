@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 import json
+import math
+import os
 from pathlib import Path
 import sys
 import socket
+import struct
+import subprocess
 import tempfile
 import threading
 import time
@@ -35,6 +39,29 @@ class Playback:
     def poll(self):return 0
 
 
+class Recorder:
+    """Pipe-backed synthetic recorder; never launches parecord or opens audio."""
+    def __init__(self):
+        read, self.writer=os.pipe()
+        self.stdout=os.fdopen(read,'rb',buffering=0)
+        self.lease_reader,write=os.pipe();self.stdin=os.fdopen(write,'wb',buffering=0)
+        self.returncode=None;self.waits=[];self.terminated=False
+    def poll(self):return self.returncode
+    def terminate(self):
+        self.terminated=True;self.returncode=-15
+        if self.writer is not None:os.close(self.writer);self.writer=None
+        if self.lease_reader is not None:os.close(self.lease_reader);self.lease_reader=None
+        self.stdin.close()
+    def wait(self,timeout=None):self.waits.append(timeout);return self.returncode
+    def kill(self):self.terminate();self.returncode=-9
+    def feed(self,data):os.write(self.writer,data)
+
+
+def acoustic_tone(level):
+    return b''.join(struct.pack('<h',round(math.sin(i*2*math.pi*400/16000)*32767*level))
+                    for i in range(800))
+
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='pip-voice-test-');self.root=Path(self.temp.name)
@@ -43,7 +70,8 @@ class ServiceTests(unittest.TestCase):
             server=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
             server.bind(str(self.root/(name+'.sock')));server.settimeout(.02);self.sockets[name]=server
             thread=threading.Thread(target=self.serve,args=(name,server));thread.start();self.threads.append(thread)
-        self.body_active=True;self.messages=[]
+        self.body_active=True;self.messages=[];self.body_messages=[]
+        self.passive_acoustic=False;self.haptic_active=False
         self.recognizer=Recognizer()
         with patch.object(VoiceService,'_load',return_value=(self.recognizer,Synthesizer())):
             self.service=VoiceService(self.root,self.root)
@@ -54,7 +82,11 @@ class ServiceTests(unittest.TestCase):
             try:raw,peer=server.recvfrom(8192)
             except socket.timeout:continue
             reply={'ok':True}
-            if name=='face':reply.update(visible=True,active=getattr(self,'body_active',True))
+            if name=='face':
+                self.body_messages.append(raw.decode())
+                reply.update(visible=True,active=getattr(self,'body_active',True),
+                    settings={'passive_acoustic':getattr(self,'passive_acoustic',False)},
+                    haptics={'active':getattr(self,'haptic_active',False)})
             else:
                 message=json.loads(raw);command=message['command'];self.messages.append(message)
                 if command=='converse':
@@ -101,6 +133,161 @@ class ServiceTests(unittest.TestCase):
         with patch('voice.subprocess.Popen') as popen:
             for _ in range(10):self.service.tick()
             popen.assert_not_called()
+        self.assertEqual(self.conversations,[])
+
+    def start_acoustic(self):
+        self.passive_acoustic=True
+        self.service.next_health=0;self.service.acoustic_resume=0
+        self.service.tick()
+        self.assertIsNotNone(self.service.passive_capture)
+        return self.service.passive_capture
+
+    def test_opt_in_passive_capture_is_separate_local_and_parent_guarded(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder) as popen:
+            self.start_acoustic()
+        command=popen.call_args.args[0]
+        self.assertTrue(command[0].endswith('/pip-guard'))
+        self.assertEqual(command[1:3],['--lease-stdin','parecord'])
+        self.assertIsNone(self.service.capture)
+        self.assertEqual(bytearray(),self.service.pcm)
+        self.assertEqual(self.conversations,[])
+
+    def test_capture_lease_cannot_extend_cached_permission(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder):
+            self.start_acoustic()
+            first=struct.unpack('<Q',os.read(recorder.lease_reader,8))[0]
+            self.service._acoustic_tick(self.service.acoustic_body_at+.3)
+            second=struct.unpack('<Q',os.read(recorder.lease_reader,8))[0]
+            self.assertEqual(first,second)
+            self.assertLessEqual(first/1e9,self.service.acoustic_body_at+.5)
+            self.service._acoustic_tick(self.service.acoustic_body_at+.51)
+            self.assertIsNone(self.service.passive_capture)
+
+    def test_passive_audio_never_transcribes_even_after_twelve_seconds(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder):
+            self.start_acoustic()
+            start=time.monotonic()
+            for i in range(160):
+                now=start+i*.1
+                self.service.acoustic_body_at=now
+                recorder.feed(acoustic_tone(.3 if i==20 else 0))
+                self.service._acoustic_tick(now)
+        self.assertIs(self.service.passive_capture,recorder)
+        self.assertIsNone(self.service.capture)
+        self.assertIsNone(self.service.pending_pcm)
+        self.assertIsNone(self.service.future)
+        self.assertEqual(bytearray(),self.service.pcm)
+        self.assertEqual('',self.service.state['last_transcript'])
+        self.assertEqual(self.conversations,[])
+        self.assertFalse(list(self.root.glob('*.wav')))
+        self.assertTrue(any(message.startswith('acoustic_event ') for message in self.body_messages))
+
+    def test_push_to_talk_closes_passive_capture_before_explicit_recorder(self):
+        passive,explicit=Recorder(),Recorder()
+        recordings=[]
+        def create(*args,**kwargs):
+            if recordings:
+                self.assertIsNotNone(passive.poll())
+                self.assertTrue(passive.stdout.closed)
+                recordings.append(explicit);return explicit
+            recordings.append(passive);return passive
+        with patch('voice.subprocess.Popen',side_effect=create):
+            self.start_acoustic()
+            self.service.passive_pcm.extend(b'raw idle remainder')
+            result=self.service.begin()
+        self.assertTrue(result['ok'])
+        self.assertIs(self.service.capture,explicit)
+        self.assertIsNone(self.service.passive_capture)
+        self.assertEqual(bytearray(),self.service.passive_pcm)
+        self.assertEqual(bytearray(),self.service.pcm)
+        self.assertLessEqual(max(passive.waits),.03)
+
+    def test_failed_passive_teardown_cannot_open_competing_microphone(self):
+        class Unreapable(Recorder):
+            def terminate(self):pass
+            def kill(self):pass
+            def wait(self,timeout=None):
+                self.waits.append(timeout)
+                raise subprocess.TimeoutExpired('mock recorder',timeout)
+        recorder=Unreapable()
+        try:
+            with patch('voice.subprocess.Popen',return_value=recorder) as popen:
+                self.start_acoustic()
+                result=self.service.begin()
+                self.assertFalse(result['ok'])
+                self.assertEqual(1,popen.call_count)
+                self.assertIsNone(self.service.capture)
+                self.assertIs(self.service.passive_capture,recorder)
+                self.assertTrue(all(wait<=.03 for wait in recorder.waits))
+        finally:
+            Recorder.terminate(recorder)
+            self.service._stop_passive()
+
+    def test_opt_out_background_and_stale_permission_close_passive_recorder(self):
+        for mode in ('disabled','background','unavailable'):
+            with self.subTest(mode=mode):
+                recorder=Recorder()
+                self.body_active=True
+                with patch('voice.subprocess.Popen',return_value=recorder):
+                    self.start_acoustic()
+                    now=time.monotonic()
+                    if mode=='disabled':self.service.acoustic_body['settings']['passive_acoustic']=False
+                    elif mode=='background':self.service.acoustic_body['active']=False
+                    else:self.service.acoustic_body_at=now-1
+                    self.service._acoustic_tick(now)
+                self.assertIsNone(self.service.passive_capture)
+                self.assertTrue(recorder.stdout.closed)
+                self.assertIsNotNone(recorder.poll())
+
+    def test_own_haptics_and_immediate_suppression_close_and_settle_capture(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder) as popen:
+            self.start_acoustic()
+            until=time.monotonic()+.5
+            self.assertTrue(self.service.command({'command':'acoustic_suppress','until':until})['ok'])
+            self.assertIsNone(self.service.passive_capture)
+            self.service._acoustic_tick(time.monotonic())
+            self.assertEqual(popen.call_count,1)
+            self.service.acoustic_suppressed=0;self.service.acoustic_resume=0
+            self.service.acoustic_body['haptics']['active']=True
+            self.service._acoustic_tick(time.monotonic())
+            self.assertEqual(popen.call_count,1)
+        self.assertEqual(0,self.service.acoustic.events)
+        self.assertFalse(self.service.command({'command':'acoustic_suppress','until':float('nan')})['ok'])
+
+    def test_self_speech_closes_passive_audio_before_synthesis(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder):
+            self.start_acoustic()
+            self.service._speak('A synthetic ownership check.')
+            self.assertIsNone(self.service.passive_capture)
+            self.assertIsNotNone(recorder.poll())
+            self.service._acoustic_tick(time.monotonic())
+        self.assertEqual(0,self.service.acoustic.events)
+
+    def test_delayed_passive_pipe_is_discarded_without_an_event(self):
+        recorder=Recorder()
+        with patch('voice.subprocess.Popen',return_value=recorder):
+            self.start_acoustic()
+            recorder.feed(acoustic_tone(.8))
+            now=time.monotonic()
+            self.service.passive_read_at=now-.5
+            self.service._acoustic_tick(now)
+        self.assertIsNone(self.service.passive_capture)
+        self.assertEqual(0,self.service.acoustic.events)
+        self.assertEqual(bytearray(),self.service.passive_pcm)
+
+    def test_acoustic_capture_failure_does_not_disable_explicit_speech(self):
+        with patch('voice.subprocess.Popen',side_effect=OSError('Synthetic capture failure')):
+            self.passive_acoustic=True;self.service.next_health=0;self.service.acoustic_resume=0
+            self.service.tick()
+        self.assertIsNone(self.service.passive_capture)
+        self.assertIsNotNone(self.service.acoustic_fault)
+        self.assertTrue(self.service.state['recognizer_ready'])
+        self.assertEqual('idle',self.service.state['state'])
         self.assertEqual(self.conversations,[])
 
     def test_cancelled_recognition_never_reaches_model(self):
@@ -319,6 +506,13 @@ class ServiceTests(unittest.TestCase):
         self.assertIsNone(self.service.ambient)
         message.update(episode_id='e-3',expires_at=time.time()-1)
         self.assertFalse(self.service.command(message)['accepted'])
+
+    def test_ambient_speech_cannot_interrupt_hand_following(self):
+        self.service.state['state']='idle'
+        message={'command':'ambient','episode_id':'hand-focus','text':'We moved.', 'expires_at':time.time()+7}
+        with patch.object(self.service.body,'request',return_value={'ok':True,'active':True,'visible':True,'following_hand':True}):
+            self.assertFalse(self.service.command(message)['accepted'])
+        self.assertIsNone(self.service.ambient)
 
     def test_expired_ambient_synthesis_never_starts_playback(self):
         from concurrent.futures import Future
