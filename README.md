@@ -21,6 +21,11 @@ The earlier Raspberry Pi implementation is no longer included.
   bounded local reactions. A settled room need not produce any commentary.
 - Tunable petting haptics, with a separate Motor Lab. The preferred breathing
   defaults are **24.5 Hz peak, 3.7-second breaths, and 100% depth**.
+- An experimental, default-off nonverbal voice with original local F utterances
+  for petting, sustained brightening, unusual movement and occasional anonymous face arrival.
+  Automatic English lines are silent;
+  hold-to-talk and camera conversations retain speech. See
+  [voice controls and trial defaults](docs/INTERACTIONS.md#experimental-nonverbal-voice).
 - A touch-revealed settings overlay with persistent passive-vision opt-in and
   existing purr controls. Local face/palm detection drives contextual gaze,
   face habituation/return glances and continuous hand attention until contact or

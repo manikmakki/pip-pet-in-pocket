@@ -6,10 +6,10 @@
 
 Touch the screen to reveal the bottom-right settings gear. The gear hides after
 eight seconds without interaction. Opening it shows a face overlay with purr
-controls and separate **Passive vision** and experimental **Sound awareness**
-toggles. Each starts off and remembers its choice across launches. Ordinary
-touch continues to elicit the existing face response; settings buttons consume
-their own interaction.
+controls and separate **Passive vision**, experimental **Sound awareness**, and
+**Voice · experimental** toggles. Each starts off and remembers its choice across
+launches. Ordinary touch continues to elicit the existing face response; settings
+buttons consume their own interaction.
 
 With vision enabled, a green **Camera awareness** indicator remains visible
 while the camera runs. Place Pip upright in its portrait cradle. Local anonymous
@@ -42,6 +42,55 @@ the configured model receives recognized text. Pressing again interrupts the
 preceding response and starts a new recording. The microphone is closed while
 idle, processing, or playing speech. Ordinary touch continues during model work.
 Local recognition has a 12-second utterance bound and can make errors.
+
+## Experimental nonverbal voice
+
+Enable **Voice · experimental** in settings to trial Pip's original F utterances.
+Real petting can produce one contentment call alongside the existing face and
+tactile purr. A validated, sustained brightening can produce a quieter curiosity
+call when Pip accepts the associated expression. With passive vision enabled,
+a confirmed face arriving after at least ten seconds of valid frames without a
+face can produce one recognition call alongside accepted gaze. This acknowledges
+anonymous arrival, not identity. Startup, camera restart, brief detection gaps
+and routine return glances stay silent. Keep hands out of view for this trial;
+hand attention takes priority. Validated unusual dynamic movement can produce a
+short surprise call alongside its accepted surprised expression. Slow rotations,
+ordinary small nudges, settling and haptic-only vibration do not trigger surprise.
+The other three masters await later trials.
+
+Automatic English lines outside deliberate hold-to-talk and camera conversations
+are silent, including when this experiment is off or a call has no appropriate
+mapping. Deliberate conversational speech remains available. Quiet hours and an
+explicit quiet request mute every experimental call, including petting.
+
+| Setting | Initial trial value |
+| --- | --- |
+| Voice volume presets | Low 0.10, Gentle 0.20 (default), Clear 0.35 |
+| Configurable volume bound | 0–0.50; environmental and arrival calls use half the selected gain |
+| Minimum gap between all calls | 12 seconds |
+| Additional source cooldown | Petting 30 seconds; environment 90 seconds; arrival 120 seconds |
+
+The low contentment/petting call gets a 1.5× gain boost, capped at 0.50.
+Effective Low/Gentle/Clear petting gains are 0.15/0.30/0.50. Other calls retain
+their existing levels; this does not change the WAV or tactile breathing purr.
+
+Surprise shares the environmental cooldown with curiosity. Its unchanged F
+master and two offline derivatives cycle through (pitch, gain multiplier):
+(original, 1.00), (−0.5 semitones, 0.75), (+0.5 semitones, 0.90). They provide
+slight level/pitch variation below the ambient gain ceiling. Durations are
+0.320, 0.329 and 0.311 seconds; no phone synthesis or live pitch processing is
+used. Suppressed offers do not advance that cycle.
+
+Gain values are linear amplitude scalars converted through libpulse, not raw
+PulseAudio percentages or calibrated sound-pressure measurements.
+At Gentle, contentment gain is 0.30 and environmental gain is 0.10. Calls never loop
+or queue. Turning voice off, backgrounding, deliberate capture or conversational
+playback cancels output. Passive sound awareness pauses through each call and
+300 ms of settling afterward; utterances do not open the microphone themselves.
+Interrupting a call starts deliberate capture immediately, but excludes up to
+300 ms of initial audio from recognition to reject the speaker tail. Words spoken
+immediately during that handoff can lose their leading edge; physical microphone
+and speaker timing still need hands-on review.
 
 ## Camera conversations
 
@@ -102,13 +151,14 @@ requires sustained evidence rather than isolated nudges; pickup, carrying, and
 settling share one episode. Twenty seconds of low acceleration rearm detection.
 UPower changes add charger context but unplugging alone is not a pickup.
 
-An episode can produce a local expression and at most one spoken acknowledgment.
-The director may interpret it, but cannot add a second acknowledgment or revive
-an expired one. Observations never establish human identity, a destination,
-bedtime, or intent. Repetition does not cause escalating comments.
+An episode can produce a local expression and, for the mapped brightening case,
+at most one nonverbal acknowledgment. The director may interpret it, but cannot
+add automatic English speech or revive an expired acknowledgment. Observations
+never establish human identity, a destination, bedtime, or intent. Repetition
+does not cause escalating calls.
 
 Camera sessions, conversation, searches, quiet hours, explicit quiet, and
-foreground loss suppress environmental speech. Suppressed remarks are discarded.
+foreground loss suppress environmental calls. Suppressed calls are discarded.
 The default quiet hours are 22:30–08:00 in the configurable personality timezone.
 
 ## Breathing purr

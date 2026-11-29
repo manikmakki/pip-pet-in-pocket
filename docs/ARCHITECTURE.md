@@ -16,6 +16,7 @@ flowchart LR
     Web --> Mind
     Mind -->|low-priority offers| Face
     Voice --> Speech[Local Vosk / Piper / eSpeak workers]
+    Voice --> Calls[Local F WAV playback]
     Camera[Foreground opt-in front camera] --> Vision[Local face/palm worker]
     Vision --> Local[Deterministic visual attention]
     Local --> Face
@@ -59,7 +60,7 @@ establish a baseline rather than inventing a change.
 
 Thresholds, persistence, novelty, relevance, cooldowns, and habituation determine
 attention. The separate environmental episode layer groups darkness, movement,
-carrying, and settling; local and model speech share one acknowledgment claim.
+carrying, and settling; one acknowledgment claim bounds eligible nonverbal calls.
 Calibration statistics are stored separately and revalidated after restart.
 
 An activity has a goal and compact progress, with at most one suspended pursuit.
@@ -86,6 +87,48 @@ The face core keeps touch and deliberate interaction priority. See
 state, current turn, camera generation, and cancellation. Vosk endpoints streaming
 utterances; empty segments cause no model request. Playback/processing closes
 capture, followed by a 300 ms settling interval before listening resumes.
+
+### Nonverbal output
+
+[ADR-1](adr/adr1/ADR-1.md) extends this same voice process with a separate bounded
+F WAV playback handle. The native physical-petting transition offers contentment;
+mind offers curiosity after a validated brightening episode and surprise after
+validated dynamic movement/pickup, only when the corresponding expression is
+accepted. Existing episode claims prevent repeats during carrying/settling;
+haptic-generated peaks retain their existing exclusion. Surprise uses three
+bounded gain multipliers with the original and two approved offline surprise
+derivatives (−0.5/+0.5 semitones) through the same audio owner. Masters remain
+unchanged; no runtime synthesis or pitch processor is involved.
+A separate `ArrivalVoice` policy alongside visual attention consumes
+valid anonymous counts: ten seconds of observed face absence followed by one
+second of face confirmation may attach one expiring recognition offer to face
+gaze. Native forwards it only after accepting that current-generation gaze.
+The voice owner rechecks fresh opted-in face presence and yields to hand/touch.
+Unknown time, startup, capture/interaction transitions and routine glances cannot
+rearm arrival; offers are consumed once with a two-minute cooldown. This adds
+neither identity inference nor camera/model work. Default-off voice enablement
+and gain persist with application preferences. Three masters remain unhooked.
+
+Nonverbal playback is local and independent of model, recognition and synthesis
+readiness. Guarded `paplay` plays unchanged PCM masters at conservative gain;
+one active call, event expiry, source cooldowns and a global cooldown bound output
+without a queue. Speech/capture, explicit sessions, disable and foreground loss
+preempt it. Sound awareness closes before playback and remains paused through
+the existing 300 ms settling interval, preventing the call from feeding acoustic
+attention. A fresh quiet-policy heartbeat is required; absent or expired policy
+degrades to silence. Quiet also suppresses calls during deliberate petting.
+
+All automatic English output outside deliberate hold-to-talk and camera
+conversations is removed. Unmapped or disabled nonverbal behavior remains silent.
+On call interruption, deliberate capture starts immediately; a bounded initial
+PCM exclusion (up to 9,600 bytes / 300 ms at 16 kHz mono s16) keeps the residual
+speaker tail out of recognition. This can trim words spoken immediately at the
+handoff. No-op cancellation and quiet heartbeats do not extend this exclusion or
+suspend existing passive sound awareness.
+The temporary speech-file cleanup and conversation UI paths do not own these
+permanent masters or replace their petting/environmental expression.
+
+### Explicit sessions and sound awareness
 
 A camera-opening decision defers the pending utterance until an image is ready.
 Each visual reference includes session/generation/turn identity, frame ID,
@@ -136,6 +179,7 @@ part of this tool. Provider-specific DDGS adaptation is isolated in this module.
 | Identity, touch counts/preferences, bounded activity state | Atomic local character checkpoint with last-good recovery |
 | Sensor calibration | Separate compact retained statistics, revalidated on startup |
 | Passive-perception opt-in | Separate persistent application preferences; off for a fresh profile |
+| Nonverbal voice opt-in / gain | Same application preferences; default off, independent of character learning |
 | Passive camera frames / ambient PCM | Bounded RAM only; not retained or sent to a model |
 | Anonymous visual tracks / acoustic habituation | Transient process state, discarded on lifecycle/ownership transitions as appropriate |
 | Fresh visual counts and attention | Optional context for explicit conversation; excluded from durable activity episodes |

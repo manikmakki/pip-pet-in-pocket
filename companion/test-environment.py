@@ -2,7 +2,9 @@
 """Clock-controlled room, handling, and recovery scenarios; no physical device."""
 import json
 import unittest
+from unittest.mock import Mock
 from environment import Baseline, Environment, policy_values
+from mind import environmental_reaction
 
 
 def reading(kind,value,at,**fields):
@@ -60,6 +62,29 @@ class Episodes(unittest.TestCase):
         self.advance(.2,peak=1.1,jerk=8)
         self.assertEqual(len(self.env.episodes),1)
         self.assertIn('jolt',self.env.take_reactions()[0]['text'])
+
+    def test_validated_motion_gets_one_surprise_and_settling_stays_silent(self):
+        self.pickup()
+        body=Mock();body.request.return_value={'ok':True,'accepted':True}
+        voice=Mock();voice.request.return_value={'ok':True,'accepted':True}
+        for reaction in self.env.take_reactions():
+            environmental_reaction(self.env,reaction,body,voice,self.t,20,True)
+        self.assertEqual(voice.request.call_count,1)
+        self.assertEqual(json.loads(voice.request.call_args.args[0])['call'],'surprise')
+        self.advance(10,peak=.3,jerk=2);self.advance(22)
+        for reaction in self.env.take_reactions():
+            environmental_reaction(self.env,reaction,body,voice,self.t,52,True)
+        self.assertEqual(voice.request.call_count,1)
+
+    def test_own_haptic_motion_does_not_select_surprise(self):
+        self.advance(3,peak=1.1,jerk=8,own=True)
+        self.assertEqual(self.env.take_reactions(),[])
+        self.advance(1.4,x=.5,y=.7,peak=1.1,own=True)
+        body=Mock();body.request.return_value={'accepted':True}
+        voice=Mock()
+        for reaction in self.env.take_reactions():
+            environmental_reaction(self.env,reaction,body,voice,self.t,20,True)
+        voice.request.assert_not_called()
     def test_house_tour_is_one_movement_episode_and_no_light_speech(self):
         self.pickup(y=.7)
         for i in range(8):

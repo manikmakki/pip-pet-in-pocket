@@ -43,6 +43,9 @@ htmlcov/
 *.log
 *.stderr
 *.wav
+!/companion/fairphone/vocal-assets/*.wav
+!/docs/adr/adr1/voice_f/*.wav
+!/docs/adr/adr1/F_reference_audition.wav
 *.pcm
 *.ppm
 *-report.json

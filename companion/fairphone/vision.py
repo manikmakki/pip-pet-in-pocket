@@ -19,6 +19,9 @@ import socket
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from visual_attention import ArrivalVoice
+
 MAX_PACKET = 60 * 1024
 MAX_FRAME_AGE = 1.0
 
@@ -200,6 +203,7 @@ class VisionService:
         self.runtime = Path(runtime)
         self.attention_factory = attention_factory
         self.attention = attention_factory()
+        self.arrival_voice=ArrivalVoice();self.vocal_enabled=False
         self.frames = self.bind('vision-frames.sock')
         self.control = self.bind('vision.sock')
         self.query = self.bind('vision-query.sock')
@@ -248,6 +252,7 @@ class VisionService:
             self.body_status(value)
         except (OSError, ValueError, TypeError):
             self.controls.update(enabled=False, foreground=False)
+            self.arrival_voice.reset()
             # Discard a response to this expired request, never reuse it as status.
             self.query.close(); (self.runtime / 'vision-query.sock').unlink(missing_ok=True)
             self.query = self.bind('vision-query.sock'); self.query.settimeout(.1)
@@ -260,6 +265,7 @@ class VisionService:
             generation = None
         eligible = lambda c: c['enabled'] and c['foreground'] and not c['session']
         if generation != self.capture_generation or (eligible(self.controls) and not eligible(controls)):
+            self.arrival_voice.reset()
             self.attention = self.attention_factory()
             self.last_frame_at = None
             self.pending_frame = None
@@ -271,12 +277,16 @@ class VisionService:
             controls['enabled'] = False
         else:
             if self.interaction_revision is not None and revision != self.interaction_revision:
+                self.arrival_voice.reset()
                 self.attention.interrupt()
                 self.pending_frame = None
             self.interaction_revision = revision
             self.interaction_at = value.get('interaction_at', 0.)
         self.state['generation'] = generation
         self.controls = controls
+        self.vocal_enabled=(value.get('settings') or {}).get('vocal_enabled') is True
+        if not self.vocal_enabled or controls['touching'] or controls['session'] or not eligible(controls):
+            self.arrival_voice.reset()
 
     def process(self, packet, now):
         try:
@@ -306,12 +316,19 @@ class VisionService:
                               at=metadata['at'], last_frame_at=metadata['at'], detected_at=finished,
                               capture_to_detect_ms=round((finished-metadata['at'])*1000,2))
             self.last_frame_at = metadata['at']
+            event=self.arrival_voice.observe(metadata['at'],self.state['faces'],self.state['hands'],
+                command,finished,allowed=self.vocal_enabled and not self.controls['touching'])
+            if event:
+                event['event_id']=str(os.getpid())+'-'+event['event_id']
+                command['vocal_event']=event
             self.publish('vision_state',self.state)
             return command
         except (ValueError, TypeError, KeyError):
+            self.arrival_voice.reset()
             self.state['rejected_frames'] += 1
             return None
         except Exception as error:
+            self.arrival_voice.reset()
             self.state.update(available=False, input_available=False,
                               reason='Local detector failed (' + type(error).__name__ + ')')
             self.detectors = None
@@ -320,6 +337,7 @@ class VisionService:
     def report(self, now):
         if (not self.controls['enabled'] or not self.controls['foreground'] or
                 self.last_frame_at is None or now - self.last_frame_at > MAX_FRAME_AGE):
+            self.arrival_voice.reset()
             self.state.update(input_available=False, faces=0, hands=0, at=None)
         self.publish('vision_state', self.state)
 
@@ -350,6 +368,9 @@ class VisionService:
                     command = request.get('command', 'status')
                     if command == 'stop': self.running = False
                     reply = dict(self.state, ok=command in ('status', 'stop'), controls=self.controls,
+                                 arrival_voice={'armed':self.arrival_voice.armed,
+                                                'pending':self.arrival_voice.pending,
+                                                'offers':self.arrival_voice.sequence},
                                  passive_data_retained=False, external_inference=False)
                     if peer: self.control.sendto(json.dumps(reply).encode(), peer)
                 except (OSError, ValueError, TypeError, AttributeError):

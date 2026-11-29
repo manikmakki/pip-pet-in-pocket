@@ -12,6 +12,10 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock
+
+from environment import Environment
+from mind import environmental_reaction
 
 ROOT = Path(__file__).resolve().parent
 
@@ -127,13 +131,13 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('outside the production character directory', result.stderr)
 
-    def test_environment_revalidation_local_speech_quiet_and_separate_checkpoint(self):
+    def test_environment_revalidation_local_vocal_quiet_and_separate_checkpoint(self):
         # This speech fixture must not depend on the workstation's time of day.
         # Quiet hours have their own continuity tests; explicit quiet is tested below.
         profile_path=self.root/'personality.json';profile=json.loads(profile_path.read_text())
         profile['quiet_hours']={'start':'00:00','end':'00:00'};profile_path.write_text(json.dumps(profile))
         calibration=self.root/'calibration.json'
-        calibration.write_text(json.dumps({'version':1,'counter':0,'baselines':{'light':{'center':.6,'noise':0}}}))
+        calibration.write_text(json.dumps({'version':1,'counter':0,'baselines':{'light':{'center':.35,'noise':0}}}))
         # Shorter explicit fixture timing; default durations are clock-replayed.
         (self.root/'environment-policy.json').write_text(json.dumps({'version':1,'revalidation_seconds':5,
             'light_persistence_seconds':3,'light_rearm_stable_seconds':10}))
@@ -152,7 +156,7 @@ class LiveTests(unittest.TestCase):
                     'confidence':1,'simulated':False,'value':value,'connected':connected,'delivery':'on_change'})
             deadline=time.monotonic()+7
             while time.monotonic()<deadline:
-                reading(.6)
+                reading(.35)
                 if self.request('environment')['environment']['baselines']['light']['ready']:break
                 time.sleep(.25)
             else:self.fail('Retained baseline did not revalidate')
@@ -160,23 +164,65 @@ class LiveTests(unittest.TestCase):
             def health(seconds,value):
                 until=time.monotonic()+seconds
                 while time.monotonic()<until:reading(value);time.sleep(.25)
-            health(3.5,.35)
-            ambient=[m for m in messages if m['command']=='ambient']
-            self.assertEqual(len(ambient),1)
-            health(10.5,.35)
-            self.request('quiet',minutes=1);health(3.5,.1)
+            health(3.5,.6)
+            calls=[m for m in messages if m['command']=='vocal']
+            self.assertEqual(len(calls),1);self.assertEqual(calls[0]['call'],'curiosity')
+            self.assertNotIn('text',calls[0])
+            self.assertFalse(any(m['command']=='ambient' for m in messages))
+            health(10.5,.6)
+            self.request('quiet',minutes=1);health(3.5,.9)
             episodes=self.request('environment')['environment']['episodes']
             self.assertEqual(len(episodes),2);self.assertEqual(episodes[-1]['delivery'],'suppressed')
-            self.assertEqual(len([m for m in messages if m['command']=='ambient']),1)
+            self.assertEqual(len([m for m in messages if m['command']=='vocal']),1)
+            self.assertTrue(any(m['command']=='vocal_quiet' and m['quiet'] for m in messages))
             self.request('flush')
             saved=json.loads(calibration.read_text());self.assertEqual(set(saved),{'version','counter','baselines'})
             checkpoint=(self.root/'state/state.json').read_text()
-            self.assertNotIn(ambient[0]['text'],checkpoint);self.assertNotIn('environment-1',checkpoint)
+            self.assertNotIn('curiosity',checkpoint);self.assertNotIn('environment-1',checkpoint)
             reading(None,connected=False);reading(.9)
             self.assertFalse(self.request('environment')['environment']['baselines']['light']['ready'])
             self.assertEqual(len(self.request('environment')['environment']['episodes']),2)
         finally:
             done.set();thread.join(timeout=1);voice.close()
+
+
+class ReactionTests(unittest.TestCase):
+    def reaction(self,kind='brightened',accepted=True,allowed=True,quiet=False,expired=False,expression='curious'):
+        environment=Environment();environment.controls(100,True,False,quiet)
+        environment._episode(kind,100,{},expression,('legacy English',))
+        reaction=environment.take_reactions()[0]
+        body=Mock();body.request.return_value={'ok':True,'accepted':accepted}
+        voice=Mock();voice.request.return_value={'ok':True,'accepted':True}
+        environmental_reaction(environment,reaction,body,voice,109 if expired else 100,20,allowed)
+        return environment,body,voice
+
+    def test_only_brightening_with_accepted_expression_offers_call(self):
+        environment,body,voice=self.reaction()
+        message=json.loads(voice.request.call_args.args[0])
+        self.assertEqual(message,{'command':'vocal','call':'curiosity','source':'environment',
+                                'event_id':'environment-1','triggered_at':20,'expires_at':20.5})
+        self.assertEqual(environment.episodes['environment-1']['delivery'],'vocal')
+        for fields in ({'kind':'darkened'},{'accepted':False},{'allowed':False},
+                       {'quiet':True},{'expired':True}):
+            with self.subTest(fields=fields):self.reaction(**fields)[2].request.assert_not_called()
+
+    def test_suppressed_or_consumed_episode_does_not_replay(self):
+        environment,body,voice=self.reaction(accepted=False)
+        environment.controls(101,True,False,False)
+        environmental_reaction(environment,{'episode_id':'environment-1','expression':'curious'},
+                               body,voice,101,21,True)
+        voice.request.assert_not_called()
+
+    def test_surprise_only_follows_accepted_dynamic_movement_not_rotation_or_settling(self):
+        for kind in ('movement','pickup'):
+            environment,body,voice=self.reaction(kind=kind,expression='surprised')
+            message=json.loads(voice.request.call_args.args[0])
+            self.assertEqual(message['call'],'surprise');self.assertEqual(message['source'],'environment')
+            self.assertEqual(environment.episodes['environment-1']['delivery'],'vocal')
+        for fields in ({'expression':'curious'},{'expression':'content'},{'accepted':False},
+                       {'allowed':False},{'quiet':True},{'expired':True}):
+            values=dict(kind='movement',expression='surprised');values.update(fields)
+            with self.subTest(fields=fields):self.reaction(**values)[2].request.assert_not_called()
 
 
 if __name__ == '__main__':

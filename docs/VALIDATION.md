@@ -61,6 +61,37 @@ core without accessing a device.
 
 ## Device tests
 
+### ADR-1 nonverbal voice — 29 November 2026
+
+The installed experiment maps petting/contentment, sustained brightening/curiosity,
+anonymous face arrival/recognition and validated dynamic movement/surprise. All
+automatic English outside explicit conversation is suppressed. Fresh profiles
+start with voice off; quiet, foreground and capture/session priority apply.
+Seven unchanged F masters and two owner-approved offline surprise derivatives
+are bundled with verified hashes, source and AGPL-3.0 provenance.
+
+Final workstation validation passes **20 suites / 261 Python checks**, including
+25 vocal checks and 39 voice IPC checks, both Node suites and both native
+executables. All eleven deterministic portable replays/service checks and the
+ARM64 build with warnings treated as errors pass.
+
+The last full isolated Fairphone candidate passed **35 checks** with the model
+unreachable and protected production state unchanged. These cover actual audio,
+variant integrity, defaults/persistence, cooldowns, microphone exclusion and
+PTT/quiet/disable/background/camera priorities. The later contentment-only gain
+boost passed 25 vocal/39 voice IPC checks and real petting review; it did not
+repeat the full device suite. Clear now produces contentment gain 0.50, and the
+owner confirmed comfortable volume and appropriate reactions.
+
+A controlled docked arrival produced exactly one accepted recognition call;
+one calibrated movement produced one surprise, with no carrying/settling repeat.
+The owner heard both. Short audio frame-pacing checks met the stated tolerance.
+These observations do not measure physical acoustic onset or establish long-term
+resource cost. Physical microphone interruption/leading-word review, acoustic
+measurements and longer desk listening remain open. The
+[ADR-1 implementation record](adr/adr1/IMPLEMENTATION.md) gives final tuning,
+measurement boundaries, reproduction commands and remaining checklist items.
+
 ### ADR-0 hands-on acceptance — 29 November 2026
 
 The user accepted appropriate hand/face responses and good transitions from

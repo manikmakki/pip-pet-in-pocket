@@ -241,6 +241,21 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(director.decide(request)['reply']['turn_id'],'explicit')
         self.assertEqual(director.status()['fallbacks'],2)
 
+    def test_ambient_schema_and_validation_forbid_english_even_for_fresh_episode(self):
+        runtime=ActivityRuntime(None,100,conversation_enabled=True)
+        self.addCleanup(runtime.close)
+        runtime.director=ScriptedDirector();runtime._request(100,{})
+        request=runtime._jobs.get_nowait()
+        request['environment']={'foreground':True,'speech_blocked':False,'episodes':[
+            {'id':'fresh','acknowledged':False,'expires_at':108}]}
+        director=LLMDirector(self.url,'test-model',.5)
+        spoken=dict(decision(request),ambient_reply={'episode_id':'fresh','text':'Automatic English'})
+        with patch.object(director.transport,'complete',return_value=spoken) as complete:
+            result=director.decide(request)
+        self.assertEqual(complete.call_args.args[1]['properties']['ambient_reply'],{'type':'null'})
+        self.assertIsNone(result.get('ambient_reply'));self.assertIsNone(result.get('reply'))
+        self.assertEqual(director.status()['fallbacks'],1)
+
     def test_image_transport_uses_validated_local_jpeg_without_path_leak(self):
         with tempfile.TemporaryDirectory() as directory:
             file=Path(directory)/'frame.jpg';file.write_bytes(b'\xff\xd8\xff'+bytes(60000))

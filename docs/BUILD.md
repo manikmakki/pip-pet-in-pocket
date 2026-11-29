@@ -12,7 +12,8 @@ microphone, speakers, sensors, and haptic services.
 
 Build on an x86_64 Ubuntu 24.04-compatible workstation with `python3`, `adb`,
 `apt-get`, `dpkg-deb`, and `tar`. Native host tests additionally need `g++`; purr
-unit tests need Node.js. Pillow and DejaVu Sans are optional for local visual
+unit tests need Node.js. Vocal gain regressions also need the system `libpulse0`
+library (already supplied by the phone's PulseAudio stack). Pillow and DejaVu Sans are optional for local visual
 previews. Keep the phone unlocked, enable developer mode, authorize ADB, and
 check `adb devices` before starting. If several devices are attached, select one
 with `ANDROID_SERIAL` for preparation, and `--serial DEVICE_SERIAL` for the
@@ -80,6 +81,18 @@ models go into `assets/vision/models`; licenses and source provenance go into
 independently. Optional sound awareness uses the existing voice service and
 PulseAudio recorder; it adds no downloaded recognition model.
 Models, extracted packages, and compiled clips do not belong in Git.
+
+The seven original F nonverbal WAVs are checked in under
+[`vocal-assets/`](../companion/fairphone/vocal-assets/README.md). The assembler
+verifies their supplied hashes and PCM format, then copies them unchanged to
+`assets/vocal/` with their manifest, AGPL-3.0 license and offline DSP source.
+Two separately recorded surprise derivatives (−0.5/+0.5 semitones) are also
+verified against hashes, PCM metadata and the original master's provenance.
+`vocal-assets/source/surprise_variants.py` regenerates these with Python's
+standard library offline; pitch and duration change together. Phone playback
+adds no synthesis dependencies.
+They require no download, conversion or phone-side regeneration dependencies.
+`asset-manifest.json` records these bundled masters separately as `local_files`.
 
 ## Install and operate
 

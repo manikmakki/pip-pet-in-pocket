@@ -31,6 +31,56 @@ def _iou(a, b):
     return intersection / max(1e-9, a[2] * a[3] + b[2] * b[3] - intersection)
 
 
+class ArrivalVoice:
+    """Anonymous arrival evidence; gaps/ownership changes are never absence.
+
+    Does not change gaze or identify a person. A consumed offer is never retried.
+    """
+    ABSENCE = 10.
+    CONFIRM = 1.
+    COOLDOWN = 120.
+
+    def __init__(self):
+        self.sequence=0;self.last_offer=None
+        self.reset()
+
+    def reset(self):
+        self.last_frame=None;self.empty_since=None;self.face_since=None
+        self.armed=False;self.pending=False
+
+    def observe(self, at, faces, hands, command, now, allowed=True):
+        if (not allowed or type(faces) is not int or type(hands) is not int or
+                not 0<=faces<=8 or not 0<=hands<=8):
+            self.reset();return None
+        try:at=_number(at);now=_number(now)
+        except ValueError:
+            self.reset();return None
+        if not 0<=now-at<=1 or (self.last_frame is not None and at<=self.last_frame):
+            self.reset();return None
+        if self.last_frame is not None and at-self.last_frame>1:
+            self.reset()
+        self.last_frame=at
+        if not faces:
+            self.face_since=None;self.pending=False
+            if self.empty_since is None:self.empty_since=at
+            if at-self.empty_since>=self.ABSENCE:self.armed=True
+            return None
+        self.empty_since=None
+        if self.face_since is None:
+            self.face_since=at;self.pending=self.armed;self.armed=False
+        if not self.pending:return None
+        # A hand or a different behavior consumes the opportunity quietly.
+        if hands or now-self.face_since>2.:
+            self.pending=False;return None
+        if (at-self.face_since>=self.CONFIRM and command.get('active') is True and
+                command.get('kind')=='face' and command.get('state')=='attend'):
+            self.pending=False
+            if self.last_offer is not None and now-self.last_offer<self.COOLDOWN:return None
+            self.last_offer=now;self.sequence+=1
+            return {'event_id':'arrival-'+str(self.sequence),'triggered_at':now}
+        return None
+
+
 class VisualAttention:
     """Call update(frame, now) on new observations and tick(now) between them.
 

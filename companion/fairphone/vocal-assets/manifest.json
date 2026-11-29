@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "voice": "F_reference",
+  "license": "AGPL-3.0",
+  "provenance": {
+    "origin": "Original DSP sketches generated with ChatGPT during Pip Sound Lab experiments 001\u2013004.",
+    "reference": "Sound Lab 004 F_reference; byte-identical to Sound Lab 003 F.",
+    "external_recordings": false,
+    "transformations": [],
+    "license_approved": "Project owner confirmed AGPL-3.0 on 2026-11-29.",
+    "source": "source/experiment.py and its local modules; offline regeneration only."
+  },
+  "files": [
+    {
+      "name": "01_curiosity.wav",
+      "sha256": "73770693fffb7e57f23a90741df7742ab45e193c97e3cb347d97a7166bf7bee6",
+      "bytes": 47672,
+      "duration_s": 0.54,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -7.781
+    },
+    {
+      "name": "02_recognition.wav",
+      "sha256": "9ec533572b2c42216a6d8e78d60886d734ac726813591afdefb315d0df2155ef",
+      "bytes": 67076,
+      "duration_s": 0.76,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -7.468
+    },
+    {
+      "name": "03_contentment.wav",
+      "sha256": "0ce08bb6f5bf17a4fbc7013cf5d7e311ebfa8436e9001a5a199be0f546ccc9de",
+      "bytes": 216134,
+      "duration_s": 2.45,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -8.933
+    },
+    {
+      "name": "04_surprise.wav",
+      "sha256": "5d8fe05cf2d318f8105f3a025484b87898c3e5480c3edb8843a96c41576cd714",
+      "bytes": 28268,
+      "duration_s": 0.32,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -5.243
+    },
+    {
+      "name": "05_playfulness.wav",
+      "sha256": "fd55f9e075414b8ddda8c4a01a852005a5d774daad900d3338a894bc908d4bd3",
+      "bytes": 98828,
+      "duration_s": 1.12,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -6.951
+    },
+    {
+      "name": "06_uncertainty.wav",
+      "sha256": "da2b75f1b0376635d6202eaea43d74e9df8093f8033b6ae2250f339b5f5ddba5",
+      "bytes": 80306,
+      "duration_s": 0.91,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -8.407
+    },
+    {
+      "name": "07_relaxation.wav",
+      "sha256": "161a650711ab24ad880300dc3f6e18ee5511d6bcbb4022c9290e228db84d8099",
+      "bytes": 112940,
+      "duration_s": 1.28,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "peak_dbfs": -10.386
+    }
+  ],
+  "derived_files": [
+    {
+      "name": "04_surprise_low.wav",
+      "sha256": "880b2426a092cc64d1688807feb0531965f72c6bad5c54a47930afee760d962b",
+      "bytes": 29096,
+      "duration_s": 0.3293877551020408,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "derived_from": "04_surprise.wav",
+      "master_sha256": "5d8fe05cf2d318f8105f3a025484b87898c3e5480c3edb8843a96c41576cd714",
+      "semitones": -0.5,
+      "method": "Offline linear interpolation; linked pitch/duration, no gain or EQ"
+    },
+    {
+      "name": "04_surprise_high.wav",
+      "sha256": "02c046e9891dfc19d91dc616fefa749f800bb11a11449ceacd80095b06ce6370",
+      "bytes": 27464,
+      "duration_s": 0.3108843537414966,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "derived_from": "04_surprise.wav",
+      "master_sha256": "5d8fe05cf2d318f8105f3a025484b87898c3e5480c3edb8843a96c41576cd714",
+      "semitones": 0.5,
+      "method": "Offline linear interpolation; linked pitch/duration, no gain or EQ"
+    }
+  ],
+  "surprise_variation": {
+    "owner_request": "Slight volume and pitch variation, 2026-11-29",
+    "pitch_semitones": [
+      0,
+      -0.5,
+      0.5
+    ],
+    "gain_multipliers": [
+      1,
+      0.75,
+      0.9
+    ],
+    "source": "source/surprise_variants.py",
+    "license": "AGPL-3.0"
+  }
+}

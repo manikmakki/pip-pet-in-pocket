@@ -50,6 +50,23 @@ class Body:
             return None
 
 
+def environmental_reaction(environment, reaction, body, voice, now, mono, allowed):
+    """One accepted expression may offer a fresh local call, never ambient TTS."""
+    episode=environment.episodes.get(reaction['episode_id'])
+    if episode is None or now>episode['expires_at']:return
+    offered=body.request('offer '+reaction['expression']+' 1.5 0 0') if allowed else None
+    # Claim even an unmapped/declined reaction now: it cannot become delayed speech.
+    if not environment.claim(episode['id'],now,'local'):return
+    accepted=False
+    call='curiosity' if episode['kind']=='brightened' else (
+        'surprise' if episode['kind'] in ('pickup','movement') and reaction['expression']=='surprised' else None)
+    if call and offered and offered.get('accepted') is True:
+        result=voice.request(json.dumps({'command':'vocal','call':call,'source':'environment',
+            'event_id':episode['id'],'triggered_at':mono,'expires_at':mono+.5}))
+        accepted=bool(result and result.get('accepted') is True)
+    episode['delivery']='vocal' if accepted else 'silent'
+
+
 def run(args):
     os.umask(0o077)
     path = Path(args.socket)
@@ -97,6 +114,7 @@ def run(args):
     last_save = time.monotonic()
     next_status = 0
     next_body = 0
+    next_vocal_quiet = 0
     last_baseline = None
     last_baseline_sent = 0
     body_state = None
@@ -211,8 +229,9 @@ def run(args):
             minutes = message.get('minutes', 30)
             if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 1 <= minutes <= 1440:
                 raise ValueError('Quiet duration must be 1..1440 minutes')
-            if environment:ambient_voice.request(json.dumps({'command':'ambient_cancel'}))
             character.state['quiet_until'] = now+minutes*60
+            ambient_voice.request(json.dumps({'command':'vocal_quiet','quiet':True,
+                                             'expires_at':time.monotonic()+1}))
             character.pending_welcome = None
             character.dirty = True
             character.note(now, 'quiet', 'Spontaneous gestures paused by explicit request.', minutes=minutes)
@@ -282,6 +301,9 @@ def run(args):
                 elif not body_state.get('touching'):
                     character.touching = False
             quiet = character.quiet_hours(now) or now < character.state['quiet_until']
+            if mono>=next_vocal_quiet:
+                ambient_voice.request(json.dumps({'command':'vocal_quiet','quiet':quiet,'expires_at':mono+1}))
+                next_vocal_quiet=mono+.3
             if environment:
                 active=bool(body_state and body_state.get('active') and body_state.get('visible'))
                 blocked=bool(not body_state or body_state.get('following_hand') or body_state.get('voice_state')!='idle' or (body_state.get('camera') or {}).get('open') or (attention and attention._conversation))
@@ -294,11 +316,8 @@ def run(args):
                         kind=episode['kind'];source='fp4.light' if kind in ('darkened','brightened') else 'fp4.accelerometer'
                         attention._wake('environment',now,{'type':'light.changed' if source=='fp4.light' else 'motion.changed',
                             'source':source,'episode_id':episode['id'],'at':episode['at'],'salience':.8})
-                    if active and not quiet and not blocked and body_state:
-                        body.request('offer '+reaction['expression']+' 1.5 0 0')
-                    if reaction['text'] and environment.claim(reaction['episode_id'],now,'local'):
-                        ambient_voice.request(json.dumps({'command':'ambient','episode_id':reaction['episode_id'],
-                            'expires_at':now+8,'text':reaction['text']}))
+                    environmental_reaction(environment,reaction,body,ambient_voice,now,mono,
+                                           active and not quiet and not blocked)
                 if attention:attention.environment=environment.context()
             if attention:
                 actions = attention.step(now, character.context(now), quiet=quiet,
@@ -309,8 +328,7 @@ def run(args):
                                             'error': 'Body unavailable'}, time.time())
                 while attention.ambient_out:
                     remark=attention.ambient_out.pop(0)
-                    if environment and environment.claim(remark['episode_id'],now,'director'):
-                        ambient_voice.request(json.dumps(dict(remark,command='ambient')))
+                    if environment:environment.claim(remark['episode_id'],now,'silent')
                 for entry in attention.drain_trace():
                     attention_trace.append(entry)
                 attention_trace[:] = attention_trace[-128:]
@@ -357,6 +375,7 @@ def run(args):
         try:
             checkpoint()
         finally:
+            ambient_voice.request(json.dumps({'command':'vocal_cancel'}))
             if attention:
                 attention.close()
             body.request('baseline auto')

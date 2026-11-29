@@ -183,6 +183,7 @@ public:
     Metrics metrics;
     std::function<void(const FaceEvent&)> notify;
     std::function<void(bool)> purr;
+    std::function<void(double)> vocalPet;
     double glossUntil=0;bool petting=false;
     explicit FaceItem(QQuickItem* parent):QQuickPaintedItem(parent) {
         setWidth(Width); setHeight(Height); setTransformOrigin(QQuickItem::TopLeft);
@@ -207,9 +208,9 @@ public:
     }
     void touch(bool down,float x,float y,bool physical) {
         auto previous=face.pets;
-        face.touch(down,x,y,mono(),physical); metrics.input(physical);
+        double at=mono();face.touch(down,x,y,at,physical); metrics.input(physical);
         if(physical){
-            if(face.pets>previous)petting=true;
+            if(face.pets>previous&&!petting){petting=true;if(vocalPet)vocalPet(at);}
             if(purr&&petting)purr(down);
             if(!down)petting=false;
         }
@@ -538,9 +539,21 @@ int main(int argc,char** argv) {
         };
         window.settings->acousticState=soundStatus;
         window.settings->acousticChanged=[&](bool on){if(!on)events.send(root+"/voice.sock",{{"command","acoustic_suppress"},{"until",mono()+.5}});};
+        window.settings->vocalChanged=[&](bool enabled,double volume){events.send(root+"/voice.sock",{{"command","vocal_settings"},{"enabled",enabled},{"volume",volume}});};
         window.settings->changed=[&](bool on){window.camera->setPassive(on&&window.detector["available"].toBool());window.item->face.clearVisual(mono());};
         window.camera->notify=[&](QJsonObject event){events.send(root+"/voice.sock",event);};
         window.voiceEvent=[&](const char* command){events.send(root+"/voice.sock",{{"command",command}});};
+        quint64 vocalPets=0;double lastVocalPet=0;bool lastVocalSent=false;
+        quint64 vocalArrivals=0;
+        window.item->vocalPet=[&](double at){
+            // Only the first real stroke in a held contact offers an utterance.
+            // The nonblocking datagram and short expiry never delay rendering or
+            // create a native playback queue; voice owns gain and cooldowns.
+            if(!window.settings->vocalEnabled())return;
+            ++vocalPets;lastVocalPet=at;
+            lastVocalSent=events.send(root+"/voice.sock",{{"command","vocal"},{"call","contentment"},{"source","petting"},
+                {"event_id",QString("pet-%1-%2").arg(getpid()).arg(vocalPets)},{"triggered_at",at},{"expires_at",at+.4}});
+        };
         Clip greeting;
         greeting.load((QCoreApplication::applicationDirPath()+"/hello.faceclip").toStdString());
         window.item->notify=[&](const FaceEvent& event){
@@ -567,6 +580,8 @@ int main(int argc,char** argv) {
             state["visible"]=window.isVisible()&&window.isExposed();state["active"]=window.isActive();
             state["voice_enabled"]=voiceEnabled;state["voice_state"]=window.hud->state;
             state["voice_ambient"]=window.hud->ambient;
+            state["vocal_pet"]=QJsonObject{{"offered",double(vocalPets)},{"last_triggered_at",lastVocalPet},{"last_dispatched",lastVocalSent}};
+            state["vocal_arrival"]=QJsonObject{{"offered",double(vocalArrivals)}};
             state["interaction_revision"]=double(window.interactionRevision);state["interaction_at"]=window.interactionAt;
             state["display_reported_refresh_hz"]=window.screen()?window.screen()->refreshRate():0;
             return state;
@@ -599,11 +614,16 @@ int main(int argc,char** argv) {
                         auto operation=value["operation"].toString();
                         if(operation=="configure"){
                             if((value.contains("passive_vision")&&!value["passive_vision"].isBool())||
-                               (value.contains("passive_acoustic")&&!value["passive_acoustic"].isBool()))throw std::runtime_error("Passive-perception settings must be boolean");
-                            if(!value["passive_vision"].isBool()&&!value["passive_acoustic"].isBool())throw std::runtime_error("A passive-perception boolean is required");
+                               (value.contains("passive_acoustic")&&!value["passive_acoustic"].isBool())||
+                               (value.contains("vocal_enabled")&&!value["vocal_enabled"].isBool()))throw std::runtime_error("Preference toggles must be boolean");
+                            if(value.contains("vocal_volume")&&!value["vocal_volume"].isDouble())throw std::runtime_error("Voice volume must be numeric");
+                            if(!value["passive_vision"].isBool()&&!value["passive_acoustic"].isBool()&&!value["vocal_enabled"].isBool()&&!value["vocal_volume"].isDouble())throw std::runtime_error("A preference value is required");
                             bool vision=value["passive_vision"].isBool()?value["passive_vision"].toBool():window.settings->enabled();
                             bool sound=value["passive_acoustic"].isBool()?value["passive_acoustic"].toBool():window.settings->acousticEnabled();
-                            if(!window.settings->configurePreferences(vision,sound))throw std::runtime_error("Could not save preferences");
+                            bool vocal=value["vocal_enabled"].isBool()?value["vocal_enabled"].toBool():window.settings->vocalEnabled();
+                            double volume=value["vocal_volume"].toDouble(window.settings->vocalGain());
+                            if(!std::isfinite(volume)||volume<0||volume>.5)throw std::runtime_error("Voice volume must be between zero and 0.5");
+                            if(!window.settings->configurePreferences(vision,sound,vocal,volume))throw std::runtime_error("Could not save preferences");
                         }else if(operation=="reveal")window.settings->reveal();
                         else if(operation=="open")window.settings->open();
                         else if(operation=="close")window.settings->close();
@@ -672,6 +692,14 @@ int main(int argc,char** argv) {
                             accepted=window.item->face.visualAttention(name.toStdString(),x,y,tilt,t,std::min(hold,1-(t-at)),value["kind"].toString()=="hand");
                             if(accepted&&value["kind"].toString()=="hand")window.item->metrics.visualInput(at,value["detected_at"].toDouble(-1));
                             if(accepted&&value["kind"].toString()=="hand"&&window.hud->ambient&&window.voiceEvent)window.voiceEvent("ambient_cancel");
+                            auto vocal=value["vocal_event"].toObject();
+                            auto eventId=vocal["event_id"].toString();double triggered=vocal["triggered_at"].toDouble(-1);
+                            if(accepted&&window.settings->vocalEnabled()&&value["kind"].toString()=="face"&&value["state"].toString()=="attend"&&
+                               !eventId.isEmpty()&&eventId.size()<=64&&std::isfinite(triggered)&&triggered>=t-.4&&triggered<=t+.1){
+                                ++vocalArrivals;
+                                events.send(root+"/voice.sock",{{"command","vocal"},{"call","recognition"},{"source","arrival"},
+                                    {"event_id",eventId},{"triggered_at",triggered},{"expires_at",triggered+.4}});
+                            }
                             window.lastVisualAt=at;
                         }
                         if(current)window.visual={{"state",value["state"].toString().left(32)},{"accepted",accepted}};

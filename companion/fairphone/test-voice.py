@@ -489,12 +489,13 @@ class ServiceTests(unittest.TestCase):
         self.assertIn('unavailable',messages[-1]['result']['error'])
         self.assertIsNone(self.service.web_process)
 
-    def test_ambient_reply_is_short_lived_and_never_joins_conversation_history(self):
+    def test_ambient_english_is_discarded_without_synthesis_or_conversation(self):
         self.service.state['state']='idle'
         message={'command':'ambient','episode_id':'e-1','text':'Ooh, brighter!', 'expires_at':time.time()+7}
-        with patch('voice.subprocess.Popen',return_value=Playback()):
-            self.assertTrue(self.service.command(message)['accepted'])
-            self.poll(lambda:self.service.state.get('ambient_completed')==1)
+        with patch('voice.subprocess.Popen') as playback, patch.object(self.service.synthesizer,'synthesize') as synthesize:
+            self.assertFalse(self.service.command(message)['accepted'])
+            self.service.tick()
+            playback.assert_not_called();synthesize.assert_not_called()
         self.assertEqual(self.conversations,[]);self.assertEqual(self.service.state['turns_completed'],0)
         self.assertEqual(self.service.state['last_reply'],'')
         self.assertFalse(self.service.command(message)['accepted'])

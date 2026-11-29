@@ -83,6 +83,17 @@ sound awareness neither runs Vosk nor retains, transmits, or models audio.
 Its microphone boundary has host mock coverage; actual phone microphone
 capture and self-noise/threshold behavior remain unverified.
 
+Pip's [F nonverbal voice](../companion/fairphone/vocal-assets/README.md) consists
+of original DSP sketches generated with ChatGPT during Sound Lab experiments
+001–004, without external recordings or third-party sound assets. The seven
+approved F WAVs are packaged unchanged, with hashes, license and original offline
+regeneration scripts. The project owner confirmed AGPL-3.0 for these sounds on
+29 November 2026. Playback uses the existing local audio owner; no synthesis or
+additional NumPy/SciPy dependency is needed for the calls.
+At the owner's request, surprise additionally has two offline derivatives at
+−0.5/+0.5 semitones. Their separate hashes, original-master provenance and
+standard-library generator are bundled under the same AGPL-3.0 license.
+
 [ADR-0](adr/adr-0.md) records the animal-inspired attention, habituation, social
 gaze, and hand-interaction research informing this work. Those studies guide
 experiments; they do not validate Pip's resulting behavior or imply endorsement.
@@ -90,7 +101,8 @@ experiments; they do not validate Pip's resulting behavior or imply endorsement.
 ## Licensing
 
 Pip's original source is licensed under the **GNU Affero General Public License
-v3.0 (AGPL-3.0)**. This project license does not replace the licenses of its
+v3.0 (AGPL-3.0)**, as are the original F nonverbal WAV assets and their DSP scripts.
+This project license does not replace the licenses of its
 dependencies, models, or referenced upstream materials.
 
 Dependency/model licenses remain independent: notably this pinned Piper package

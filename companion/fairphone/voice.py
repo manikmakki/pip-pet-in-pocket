@@ -2,7 +2,9 @@
 """Foreground speech and camera sessions. Audio and visual context are ephemeral."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -18,6 +20,26 @@ import wave
 from speech import Voice, Vosk
 from web_tool import validate_result
 from acoustic import AcousticAwareness
+
+
+# Original masters stay unchanged; surprise also has two approved offline derivatives.
+VOCAL_FILES={'curiosity':'01_curiosity.wav','recognition':'02_recognition.wav',
+             'contentment':'03_contentment.wav','surprise':'04_surprise.wav'}
+VOCAL_GLOBAL_COOLDOWN=12.0
+VOCAL_COOLDOWNS={'petting':30.0,'environment':90.0,'arrival':120.0}
+VOCAL_DEFAULT_VOLUME=.20
+VOCAL_MAX_VOLUME=.50
+CONTENTMENT_GAIN=1.5  # Help the low petting call carry; retain the 0.50 ceiling.
+SURPRISE_VARIANTS=(('04_surprise.wav',0.,1.),('04_surprise_low.wav',-.5,.75),
+                   ('04_surprise_high.wav',.5,.9))
+
+
+def pulse_volume(linear_gain):
+    """Convert amplitude gain with libpulse; pa_volume_t is not a linear scale."""
+    pulse=ctypes.CDLL('libpulse.so.0')
+    convert=pulse.pa_sw_volume_from_linear
+    convert.argtypes=[ctypes.c_double];convert.restype=ctypes.c_uint32
+    return convert(linear_gain)
 
 
 class Peer:
@@ -78,6 +100,13 @@ class VoiceService:
         self.acoustic_suppressed=0;self.acoustic_retry=0;self.acoustic_fault=None
         self.acoustic_reported=None;self.acoustic_report_at=0;self.passive_read_at=0
         self.acoustic_reason='Sound awareness is off'
+        self.vocal_playback=None;self.vocal_call=None;self.vocal_deadline=0
+        self.vocal_capture_resume=0;self.capture_discard_bytes=0
+        self.vocal_quiet=True;self.vocal_quiet_until=0;self.vocal_disabled=False
+        self.vocal_ids=[];self.vocal_last=None;self.vocal_last_source={}
+        self.surprise_index=0
+        self.vocal_state={'active':False,'call':None,'accepted':0,'dropped':0,
+                          'completed':0,'cancelled':0,'reason':'Experiment is off'}
 
     def _load(self):return Vosk(self.assets),Voice(self.assets)
     def guarded(self,arguments):return [str(Path(__file__).with_name('pip-guard')),*arguments]
@@ -127,7 +156,7 @@ class VoiceService:
         foreground=fresh and body.get('visible') is True and body.get('active') is True
         haptics=body.get('haptics') if fresh else None
         own_haptic=isinstance(haptics,dict) and haptics.get('active') is True
-        busy=(self.capture or self.session or self.playback or self.turn or self.future or self.pending_pcm
+        busy=(self.capture or self.session or self.playback or self.vocal_playback or self.turn or self.future or self.pending_pcm
               or self.pending_speech or self.web_process or self.state['state']!='idle')
         if not self.running or not opted or not foreground:
             self._stop_passive('Sound awareness is off' if not opted else 'Sound awareness paused')
@@ -196,6 +225,7 @@ class VoiceService:
             self.present('update',phase=message or state)
 
     def cancel(self):
+        self._stop_vocal('Explicit interaction')
         self._stop_passive()
         self.present('dismiss');self.presentation_turn=None;self.ambient=None
         self.generation+=1
@@ -227,6 +257,8 @@ class VoiceService:
         return bool(re.search(r"\b(whats this|what is this|look at this|what am i looking at|identify this|what kind of .+ is this|what about this one|look again|take another look|what do you see now|read this|identify that)\b",normalized))
 
     def begin(self):
+        # Capture priority applies even while speech recognition is waking up.
+        if not self._stop_vocal('Hold to talk'):return {'ok':False,'error':'Audio output unavailable'}
         if not self.state['recognizer_ready']:
             self.display('error','Speech is still waking up');self.notice_until=time.monotonic()+2
             return {'ok':False,'error':'Recognizer not ready'}
@@ -237,6 +269,7 @@ class VoiceService:
         self.capture=subprocess.Popen(self.guarded(['parecord','--raw','--format=s16le','--rate=16000',
             '--channels=1','--device=source.primary_input']),stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,env=environment)
+        self._capture_vocal_settle()
         os.set_blocking(self.capture.stdout.fileno(),False)
         self.capture_started=time.monotonic();self.display('listening','Listening')
         return {'ok':True}
@@ -247,7 +280,16 @@ class VoiceService:
             try:block=os.read(self.capture.stdout.fileno(),min(16384,480000-len(self.pcm)))
             except BlockingIOError:break
             if not block:break
+            discard=min(len(block),self.capture_discard_bytes)
+            self.capture_discard_bytes-=discard;block=block[discard:]
             self.pcm.extend(block)
+
+    def _capture_vocal_settle(self):
+        # Start deliberate capture immediately, but exclude a cancelled call's
+        # residual speaker tail from Vosk. At 16 kHz mono s16 this is <=9,600
+        # initial bytes (300 ms); an immediately spoken leading edge may be lost.
+        samples=round(max(0.,self.vocal_capture_resume-time.monotonic())*16000)
+        self.capture_discard_bytes=samples*2
 
     def release(self):
         if self.capture is None:return {'ok':True,'capturing':False}
@@ -280,7 +322,7 @@ class VoiceService:
     def _submit(self,text,visual=None):
         if not isinstance(text,str) or not text.strip() or len(text)>1000:
             return {'ok':False,'error':'Expected 1–1000 characters'}
-        self._stop_passive()
+        self._stop_vocal('Conversation');self._stop_passive()
         self.turn=uuid.uuid4().hex;self.state['turn_id']=self.turn
         self.state['last_transcript']=text.strip()
         reply=self.mind.request({'command':'converse','turn_id':self.turn,'text':text.strip(),
@@ -299,20 +341,133 @@ class VoiceService:
         return {'ok':True,'accepted':False}
 
     def ambient_reply(self,message):
-        episode=message.get('episode_id');expires=message.get('expires_at');text=message.get('text')
-        if not isinstance(episode,str) or not 0<len(episode)<=64 or not isinstance(text,str) or not 0<len(text)<=180:
-            return {'ok':False,'error':'Invalid ambient reply'}
-        if type(expires) not in (int,float) or not time.time()<=expires<=time.time()+8.5:
-            return {'ok':True,'accepted':False,'reason':'expired'}
-        if episode in self.ambient_ids:return {'ok':True,'accepted':False,'reason':'already acknowledged'}
-        self.ambient_ids.append(episode);self.ambient_ids=self.ambient_ids[-32:]
+        # Compatibility with older senders must never restore automatic English.
+        return {'ok':True,'accepted':False,'reason':'Automatic speech is replaced by nonverbal calls'}
+
+    def _stop_vocal(self,reason='Cancelled',completed=False):
+        process=self.vocal_playback
+        if process is not None:
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                    try:process.wait(timeout=.03)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        try:process.wait(timeout=.03)
+                        except subprocess.TimeoutExpired:
+                            self.vocal_state['reason']='Audio teardown unavailable';return False
+                except OSError:
+                    if process.poll() is None:return False
+            self.vocal_state['completed' if completed else 'cancelled']+=1
+            self.vocal_capture_resume=time.monotonic()+.3
+            # Renew settling only for real output. Quiet-policy heartbeats must
+            # not suspend existing passive sound awareness throughout the night.
+            self.acoustic_resume=max(self.acoustic_resume,time.monotonic()+.3)
+        self.vocal_playback=None;self.vocal_call=None;self.vocal_deadline=0
+        self.vocal_state.update(active=False,call=None,reason=reason)
+        return True
+
+    def _vocal_body_reason(self,body,source):
+        settings=body.get('settings',{})
+        if not isinstance(settings,dict):settings={}
+        if (not body.get('ok') or body.get('visible') is not True or body.get('active') is not True):
+            return 'Foreground body unavailable'
+        if self.vocal_disabled or settings.get('vocal_enabled') is not True:return 'Experiment is off'
+        if settings.get('open'):return 'Settings are open'
+        if source in ('environment','arrival') and body.get('following_hand'):return 'Hand attention has priority'
+        if source=='arrival':
+            visual=body.get('passive_visual') or {}
+            if (not isinstance(visual,dict) or settings.get('passive_vision') is not True or visual.get('available') is not True or
+                    not visual.get('faces') or body.get('touching')):
+                return 'Arrival context unavailable'
+        return None
+
+    def _vocal_busy(self):
+        # Loading/failure of Vosk/Piper does not disable the local creature voice.
+        deliberate_job=self.future is not None and (not self.job or self.job[0]!='load')
+        return bool(self.session or self.capture or self.playback or self.turn or deliberate_job or
+                    self.pending_pcm or self.pending_speech or self.web_process)
+
+    def vocal(self,message):
+        now=time.monotonic();call=message.get('call');source=message.get('source')
+        event=message.get('event_id');expires=message.get('expires_at')
+        if (call not in VOCAL_FILES or (source,call) not in (('petting','contentment'),('environment','curiosity'),
+                ('environment','surprise'),('arrival','recognition')) or
+                not isinstance(event,str) or not 0<len(event)<=64 or type(expires) not in (int,float) or
+                not math.isfinite(expires) or expires>now+1):
+            return {'ok':False,'error':'Invalid nonverbal call'}
+        def drop(reason):
+            self.vocal_state['dropped']+=1;self.vocal_state['reason']=reason
+            return {'ok':True,'accepted':False,'reason':reason}
+        if expires<now:return drop('Expired context')
+        if event in self.vocal_ids:return drop('Already considered')
+        self.vocal_ids.append(event);self.vocal_ids=self.vocal_ids[-64:]
+        if not self.running:return drop('Stopped')
+        if self.vocal_quiet or now>=self.vocal_quiet_until:return drop('Quiet')
+        if self._vocal_busy() or self.vocal_playback:return drop('Other interaction has priority')
+        if self.vocal_last is not None and now-self.vocal_last<VOCAL_GLOBAL_COOLDOWN:return drop('Global cooldown')
+        if source in self.vocal_last_source and now-self.vocal_last_source[source]<VOCAL_COOLDOWNS[source]:
+            return drop('Episode cooldown')
         body=self.body.request('status')
-        if (self.session or self.turn or self.capture or self.playback or self.future or self.state['state']!='idle'
-                or body.get('following_hand') or not body.get('active') or not body.get('visible')):
-            return {'ok':True,'accepted':False,'reason':'explicit interaction or unavailable body'}
-        self.ambient={'id':episode,'expires_at':expires}
-        self._speak(text)
-        return {'ok':True,'accepted':True}
+        self.acoustic_body=body if body.get('ok') else None;self.acoustic_body_at=time.monotonic()
+        reason=self._vocal_body_reason(body,source)
+        if reason:return drop(reason)
+        volume=body.get('settings',{}).get('vocal_volume',VOCAL_DEFAULT_VOLUME)
+        if type(volume) not in (int,float) or not math.isfinite(volume):return drop('Invalid volume')
+        volume=max(0.,min(VOCAL_MAX_VOLUME,volume))*(1. if source=='petting' else .5)
+        if call=='contentment':volume=min(VOCAL_MAX_VOLUME,volume*CONTENTMENT_GAIN)
+        filename,semitones,variation=(SURPRISE_VARIANTS[self.surprise_index%len(SURPRISE_VARIANTS)]
+                                     if call=='surprise' else (VOCAL_FILES[call],0.,1.))
+        volume*=variation
+        if volume<=0:return drop('Muted')
+        try:output_volume=pulse_volume(volume)
+        except (OSError,AttributeError):return drop('Audio volume conversion unavailable')
+        file=self.assets/'vocal'/filename
+        try:
+            with wave.open(str(file),'rb') as audio:
+                if (audio.getframerate(),audio.getnchannels(),audio.getsampwidth(),audio.getcomptype())!=(44100,1,2,'NONE'):
+                    return drop('Unsupported vocal asset')
+                duration=audio.getnframes()/audio.getframerate()
+                if not 0<duration<=3:return drop('Unsupported vocal duration')
+        except (OSError,EOFError,wave.Error):return drop('Vocal asset unavailable')
+        if not self._stop_passive('Pip is vocalizing'):return drop('Microphone teardown unavailable')
+        started=time.monotonic()
+        if started>=expires or self.vocal_quiet or started>=self.vocal_quiet_until:return drop('Expired context')
+        try:
+            self.vocal_playback=subprocess.Popen(self.guarded(['paplay','--volume='+str(output_volume),str(file),
+                '--property=media.role=multimedia']),
+                env=dict(os.environ,XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        except OSError:return drop('Audio playback unavailable')
+        self.vocal_call={'call':call,'source':source,'event_id':event,'variant':filename}
+        self.vocal_deadline=started+duration+1
+        self.vocal_last=started;self.vocal_last_source[source]=started
+        if call=='surprise':self.surprise_index+=1
+        spawned=time.monotonic()
+        self.vocal_state.update(active=True,call=dict(self.vocal_call),reason='Playing',gain=volume,
+                                variation_gain=variation,
+                                variation_semitones=semitones,
+                                pulse_volume=output_volume,
+                                accepted=self.vocal_state['accepted']+1,
+                                request_to_spawn_ms=round((spawned-now)*1000,3),last_exit_code=None)
+        triggered=message.get('triggered_at')
+        if type(triggered) in (int,float) and math.isfinite(triggered) and 0<=spawned-triggered<=1:
+            self.vocal_state['event_to_spawn_ms']=round((spawned-triggered)*1000,3)
+        return {'ok':True,'accepted':True,'gain':volume}
+
+    def _vocal_tick(self,now):
+        if not self.vocal_playback:return
+        if self.vocal_quiet or now>=self.vocal_quiet_until:self._stop_vocal('Quiet');return
+        if self._vocal_busy():self._stop_vocal('Other interaction has priority');return
+        body=self.acoustic_body
+        if not isinstance(body,dict) or now-self.acoustic_body_at>.5:
+            self._stop_vocal('Foreground status expired');return
+        reason=self._vocal_body_reason(body,self.vocal_call['source'])
+        if reason:self._stop_vocal(reason);return
+        if self.vocal_playback.poll() is not None:
+            self.vocal_state['last_exit_code']=self.vocal_playback.returncode
+            failed=self.vocal_playback.returncode!=0
+            self._stop_vocal('Audio playback failed' if failed else 'Completed',completed=not failed)
+        elif now>=self.vocal_deadline:self._stop_vocal('Playback deadline')
 
     def set_sources(self,sources):
         self.sources=sources[:4]
@@ -394,6 +549,7 @@ class VoiceService:
         return self.body.request('camera '+json.dumps(dict(operation=operation,**fields)))
 
     def start_session(self,text=None):
+        if not self._stop_vocal('Camera session'):return {'ok':False,'error':'Audio output unavailable'}
         if not self.state['recognizer_ready']:return {'ok':False,'error':'Speech is not ready'}
         self.cancel()
         session_id=uuid.uuid4().hex
@@ -486,13 +642,14 @@ class VoiceService:
     def _listen_session(self):
         if not self.session or not self.session['ready'] or self.session['muted']:return
         if self.future is not None:return
-        if not self._stop_passive():
+        if not self._stop_vocal('Camera listening') or not self._stop_passive():
             self.close_session('Microphone is resting');return
         self.resume_at=0;self.stream=self.recognizer.stream();self.stream_final=False
         self.pcm.clear()
         self.capture=subprocess.Popen(self.guarded(['parecord','--raw','--format=s16le','--rate=16000',
             '--channels=1','--device=source.primary_input']),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
             env=dict(os.environ,XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}'))
+        self._capture_vocal_settle()
         os.set_blocking(self.capture.stdout.fileno(),False)
         self.capture_started=time.monotonic();self.display('listening','Listening')
 
@@ -502,6 +659,8 @@ class VoiceService:
         self.pcm.clear();self.stream=None;self.stream_final=False
 
     def _speak(self,text):
+        if not self._stop_vocal('Conversational speech'):
+            self.display('error','Audio output is resting');self.notice_until=time.monotonic()+3;return
         self._stop_passive('Pip is speaking')
         self.present('update',answer=text if len(text)<=220 else text[:217]+'…')
         self._clear_frame()
@@ -575,6 +734,7 @@ class VoiceService:
             if body.get('ok') and (body.get('visible') is False or body.get('active') is False):
                 if self.session:self.close_session()
                 elif self.capture or self.playback or self.turn:self.cancel();self.display('idle','Hold to talk')
+        self._vocal_tick(now)
         if self.session:
             if not self.session['ready'] and now>=self.session['deadline']:
                 self.close_session('The camera took too long');return
@@ -628,6 +788,25 @@ class VoiceService:
 
     def command(self,message):
         command=message.get('command')
+        if command=='vocal':return self.vocal(message)
+        if command=='vocal_cancel':return {'ok':self._stop_vocal('Cancelled')}
+        if command=='vocal_quiet':
+            now=time.monotonic();expires=message.get('expires_at');quiet=message.get('quiet')
+            if (type(quiet) is not bool or type(expires) not in (int,float) or
+                    not math.isfinite(expires) or not now<expires<=now+1.5):
+                self.vocal_quiet=True;self.vocal_quiet_until=0;self._stop_vocal('Quiet policy unavailable')
+                return {'ok':False,'error':'Invalid quiet lease'}
+            self.vocal_quiet=quiet;self.vocal_quiet_until=expires
+            if quiet:self._stop_vocal('Quiet')
+            return {'ok':True}
+        if command=='vocal_settings':
+            enabled=message.get('enabled');volume=message.get('volume')
+            if (type(enabled) is not bool or type(volume) not in (int,float) or
+                    not math.isfinite(volume) or not 0<=volume<=VOCAL_MAX_VOLUME):
+                return {'ok':False,'error':'Invalid vocal settings'}
+            self.vocal_disabled=not enabled
+            self._stop_vocal('Settings changed' if enabled else 'Experiment is off')
+            return {'ok':True}
         if command=='acoustic_suppress':
             now=time.monotonic();until=message.get('until')
             if type(until) not in (int,float) or not now<=until<=now+2:
@@ -638,6 +817,7 @@ class VoiceService:
             return {'ok':True}
         if message.get('event')=='camera':self.camera_event(message);return {'ok':True}
         if command=='ambient_cancel':
+            self._stop_vocal('Quiet or ambient cancellation')
             if self.ambient:self.cancel();self.display('idle','Hold to talk')
             return {'ok':True}
         if command=='ambient':return self.ambient_reply(message)
@@ -646,6 +826,9 @@ class VoiceService:
             else:self.present('dismiss');self.presentation_turn=None;self.set_sources([])
             return {'ok':True}
         if command=='status':return dict(self.state,ok=True,capturing=self.capture is not None,session=self.session,session_metrics=self.session_metrics,sources=self.sources,web_running=self.web_process is not None,
+            vocal=dict(self.vocal_state,quiet=self.vocal_quiet or time.monotonic()>=self.vocal_quiet_until,
+                       quiet_lease_ms=round(max(0.,self.vocal_quiet_until-time.monotonic())*1000),
+                       capture_discard_bytes=self.capture_discard_bytes),
             acoustic={'active':self.passive_capture is not None,'events':self.acoustic.events,'level':self.acoustic.level,'reason':self.acoustic_reason})
         if command=='session_start':return self.start_session(message.get('text'))
         if command in ('session_close','background'):return self.close_session() if self.session else self.command({'command':'cancel'})
@@ -672,7 +855,7 @@ class VoiceService:
             self.display('transcribing','Finding the words')
             self.future=self.pool.submit(self.recognizer.recognize,pcm);self.job=('recognize',self.generation)
             return {'ok':True}
-        if command=='stop':self.running=False;return {'ok':True}
+        if command=='stop':self._stop_vocal('Stopped');self.running=False;return {'ok':True}
         return {'ok':False,'error':'Unknown voice command'}
 
     def run(self):

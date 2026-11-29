@@ -8,11 +8,13 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('pip_vision', Path(__file__).with_name('vision.py'))
 vision = importlib.util.module_from_spec(spec); spec.loader.exec_module(vision)
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 from visual_replay import ReferenceAttention
+from visual_attention import VisualAttention
 spec = importlib.util.spec_from_file_location('pip_tracking_probe', Path(__file__).with_name('measure-tracking.py'))
 tracking = importlib.util.module_from_spec(spec); spec.loader.exec_module(tracking)
 
@@ -91,6 +93,27 @@ class TrackingProbeTests(unittest.TestCase):
 
 
 class VisionTests(unittest.TestCase):
+    def test_confirmed_arrival_is_attached_to_fresh_face_attention_once(self):
+        service=self.service();service.attention=VisualAttention();service.vocal_enabled=True
+        clock=time.monotonic();targets=[]
+        service.detectors.detect=lambda _:targets
+        def step():
+            nonlocal clock
+            clock+=.5
+            with patch('time.monotonic',return_value=clock):
+                return service.process(self.packet(at=clock),clock)
+        for _ in range(21):self.assertNotIn('vocal_event',step())
+        targets.append({'kind':'face','box':[.2,.1,.2,.3],'confidence':.9})
+        self.assertNotIn('vocal_event',step());self.assertNotIn('vocal_event',step())
+        offered=step()
+        self.assertEqual(('face','attend'),(offered['kind'],offered['state']))
+        self.assertIn('vocal_event',offered)
+        for _ in range(20):self.assertNotIn('vocal_event',step())
+        service.capture_generation=1
+        service.body_status(dict(visible=True,active=True,settings={'vocal_enabled':True},
+                                 perception=dict(enabled=True,active=True,generation=2)))
+        self.assertFalse(service.arrival_voice.armed)
+
     def packet(self, **changes):
         header = dict(at=time.monotonic(), width=240, height=320, rotation=0, mirrored=False, generation=1)
         header.update(changes)
@@ -100,6 +123,7 @@ class VisionTests(unittest.TestCase):
         service = vision.VisionService.__new__(vision.VisionService)
         service.detectors = Detector(); service.attention = Attention()
         service.attention_factory = Attention; service.capture_generation = 1; service.last_frame_at = None
+        service.arrival_voice=vision.ArrivalVoice();service.vocal_enabled=False
         service.pending_frame = None; service.next_inference = 0.
         service.interaction_revision = None; service.interaction_at = 0.
         service.controls = dict(touching=False, session=False, foreground=True, enabled=True)
