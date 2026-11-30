@@ -314,3 +314,58 @@ separate object detection, durable visual/conversation memory, and general
 external tools are unproven or deferred. Current operation is foreground only;
 model answers and web evidence can be wrong. No signed store package or
 production support commitment is implied.
+
+## ADR-2 firefly slice — 29 November 2026
+
+The first firefly slice passed 21 host suites (275 Python tests, JavaScript and
+native checks), 14 deterministic scenarios, the existing five-policy visual
+comparison, portable runtime smoke checks and the ARM64 build. An isolated
+Fairphone trial passed 28 feature checks with the director disabled and passive
+sensors off, including old-settings migration, resumption, lease/stale-output
+handling and real playfulness playback. The normal review build is installed;
+character identity/learning, configuration and preferences were preserved.
+
+Short activity rendering measured 59.99 fps / 16.944 ms frame p95, compared with
+60.00 fps / 17.305 ms with play off. Sustained resource and subjective quality
+acceptance remain open. A signal-11 Qt shutdown exit was reproduced in both the
+candidate and unchanged installed baseline; it is recorded as an unresolved
+cleanup limitation. See [the implementation record](adr/adr-2-implementation.md)
+for measurement boundaries, reproduction, source decisions and remaining review.
+
+## ADR-2 three-activity continuation — 29 November 2026
+
+Pebble tidying, ball play and contextual F calls now join firefly pursuit.
+Validation passed 21 suites / 282 Python tests plus JavaScript/native checks,
+17 deterministic scenarios, the portable smoke check and ARM64 compilation.
+The isolated Fairphone runner passed 39 feature checks with `--objects`, including
+actual-gaze clearing/nudging/bounces and voice surviving asynchronous diagnostic
+captures. The short activity window measured 60.02 fps / 16.928 ms frame p95.
+The installed profile retains the owner's temporary quiet-hours suspension and
+0.35 voice setting; normal-session nonverbal playback completed successfully.
+
+The earlier Qt shutdown fault and extended physical/subjective/resource reviews
+remain open. See the [continuation record](adr/adr-2-implementation.md) for boundaries,
+protected-state checks, retained backups and the next owner review.
+
+## ADR-2 object layout follow-up — 30 November 2026
+
+Ball and pebble play now uses larger shapes in the lower third of the phone
+display, with downward gaze. The firefly retains its existing position and
+appearance. Validation passed 21 suites / 283 Python tests, JavaScript/native
+checks, 17 deterministic scenarios, portable smoke and ARM64 compilation. The
+three firefly-only replays match the previous build exactly.
+
+The focused isolated phone proof passed 33 checks with
+`--contracts-only --objects --restore-installed`. Full-window captures confirmed
+the layout; actual-gaze trials cleared three pebbles and produced four ball
+nudges/four bounces. Pebbles measured 59.91 fps / 16.955 ms frame p95, and ball
+59.94 fps / 17.062 ms, in short windows including a diagnostic capture. The
+play-off baseline was 60.00 fps / 16.929 ms. This does not repeat the earlier
+natural-start trial or establish sustained resource performance.
+
+The two-file update is installed with matching hashes, protected state and
+configuration preserved, and normal foreground readiness confirmed. Voice is
+still enabled at 0.35 and quiet hours remain suspended. The owner's observed
+object disappearance during petting/attention transitions is recorded and
+explicitly deferred. See the [layout record](adr/adr-2-implementation.md) for
+scope, test timing correction and retained rollback details.

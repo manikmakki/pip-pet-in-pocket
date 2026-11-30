@@ -172,6 +172,53 @@ Fetched text is untrusted evidence, not executable instructions. No browser,
 JavaScript, account access, write actions, PDF reader, or external integration is
 part of this tool. Provider-specific DDGS adaptation is isolated in this module.
 
+## Local virtual activity
+
+`ActivityRuntime` owns a small independent-activity controller in
+[`independent.py`](../companion/independent.py). It runs from supplied monotonic
+time and its own seeded random generator, including with `--director none` or
+an unavailable model. Its phase changes and outcomes never wake the director.
+The initial repertoire is firefly pursuit, clearing 3–5 pebbles, and ball play
+with nudges, friction and bounces. They share observation, acknowledged gaze, a
+committed aim, geometric interaction, accepted outcomes and quiet settling. The aim comes from
+acknowledged native gaze; the firefly continues moving during the catch gesture.
+An outcome counts only after the native body accepts its current presentation.
+
+The phone receives bounded snapshots through `activity` IPC. A renewable lease
+of at most 350 ms owns low-priority expression/gaze and the object layer.
+The firefly stays above the eyes. Larger ball and pebble shapes occupy a separate
+480×95 painted strip in the lower third of the phone display, with downward gaze
+coordinates. The strip owns a copy of its pixels and follows the same lease.
+Native touch, physical visual attention, accepted environmental
+offers, settings, conversation, camera/search presentation, and backgrounding
+revoke that lease. Packets carry monotonic freshness, sequence and interaction
+revision checks. A stalled mind cannot leave an object or celebration displayed.
+Rendering extrapolates motion for at most 150 ms between snapshots. Touch and
+object hit testing remain unrelated; the human does not control the firefly.
+
+Short interruptions preserve the object in RAM for up to 20 seconds. Quiet,
+disable, backgrounding and expiry abandon it without invented completion.
+Initial quiet observation lasts 25–55 seconds; completed/abandoned bouts have
+90–180 seconds of quiet spacing. A family cooldown of 240 seconds and bounded recent history help rotate the
+repertoire. Rest can also be selected. Firefly bouts have at most three catch
+attempts; tidying and ball play have bounded persistence and object counts.
+These are tunable prototype defaults.
+
+Object coordinates, random-generator state and high-frequency phase updates
+never enter character checkpoints or the activity journal. Existing checkpoint
+schema and simulated-work validation stay unchanged, preserving rollback to
+older runtimes. History and diagnostic traces are bounded to 8 and 128 records.
+No offline play is reconstructed after restart.
+
+Accepted activity events may offer the existing F curiosity, playfulness,
+uncertainty, contentment, surprise or relaxation calls through the single voice
+owner. Native activity/event identity, kind and call must match. Every family
+shares a 120-second activity-audio cooldown and the global 12-second cooldown.
+Busy/stale calls are dropped; touch, ownership loss, disable and Quiet cancel
+playback. Diagnostic window captures encode at most one PNG off the GUI thread,
+returning the existing reply only when the image is ready; body IPC and voice's
+health watchdog keep running during encoding.
+
 ## Persistence and privacy boundaries
 
 | Data | Lifetime / destination |

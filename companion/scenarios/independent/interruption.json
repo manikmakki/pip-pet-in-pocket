@@ -1,0 +1,149 @@
+{
+  "name": "independent-interruption",
+  "engine": "independent",
+  "seed": 1,
+  "duration": 300,
+  "events": [
+    {
+      "at": 31,
+      "kind": "body",
+      "fields": {
+        "visual_active": true
+      }
+    },
+    {
+      "at": 33,
+      "kind": "body",
+      "fields": {
+        "visual_active": false
+      }
+    },
+    {
+      "at": 34.5,
+      "kind": "body",
+      "fields": {
+        "touching": true
+      }
+    },
+    {
+      "at": 36,
+      "kind": "body",
+      "fields": {
+        "touching": false
+      }
+    },
+    {
+      "at": 39,
+      "kind": "session",
+      "value": true
+    },
+    {
+      "at": 42,
+      "kind": "session",
+      "value": false
+    },
+    {
+      "at": 44,
+      "kind": "reject",
+      "value": true
+    },
+    {
+      "at": 45,
+      "kind": "reject",
+      "value": false
+    },
+    {
+      "at": 65,
+      "kind": "quiet",
+      "value": true
+    },
+    {
+      "at": 100,
+      "kind": "quiet",
+      "value": false
+    },
+    {
+      "at": 180,
+      "kind": "settings",
+      "fields": {
+        "independent_enabled": false
+      }
+    },
+    {
+      "at": 210,
+      "kind": "settings",
+      "fields": {
+        "independent_enabled": true
+      }
+    },
+    {
+      "at": 250,
+      "kind": "body",
+      "fields": {
+        "active": false
+      }
+    },
+    {
+      "at": 260,
+      "kind": "body",
+      "fields": {
+        "active": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "label": "Physical and explicit attention suspend play",
+      "match": {
+        "kind": "suspended"
+      },
+      "at_least": 2
+    },
+    {
+      "label": "Valid pursuit resumes",
+      "match": {
+        "kind": "resumed"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Quiet never starts a pursuit",
+      "match": {
+        "kind": "started"
+      },
+      "after": 65,
+      "before": 100,
+      "at_most": 0
+    },
+    {
+      "label": "Disabled play never starts a pursuit",
+      "match": {
+        "kind": "started"
+      },
+      "after": 180,
+      "before": 210,
+      "at_most": 0
+    },
+    {
+      "label": "Interrupted physical attention cannot catch",
+      "match": {
+        "kind": "attempt"
+      },
+      "after": 31,
+      "before": 33,
+      "at_most": 0
+    },
+    {
+      "label": "Conversation cannot complete a virtual action",
+      "match": {
+        "kind": "attempt"
+      },
+      "after": 39,
+      "before": 42,
+      "at_most": 0
+    }
+  ],
+  "families": [
+    "firefly"
+  ]
+}

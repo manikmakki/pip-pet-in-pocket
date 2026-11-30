@@ -185,6 +185,58 @@ int main(int argc, char **argv) {
     assert(follow.visualAttention("curious",.8,0,0,15.1,.8,true)); // A hand preempts an old ambient offer.
     follow.setExpression("happy",16,2);
     assert(!follow.visualAttention("curious",.8,0,0,16.1,.8,true)); // Explicit expression retains priority.
+    Face activity;
+    activity.idle(10);
+    assert(activity.activityAttention("curious",.7,-.8,10,.35));
+    advance(activity,10,10.2);
+    assert(activity.activityActive(10.2)&&activity.gazeX>.6);
+    assert(activity.activityAttention("focused",-.6,-.9,10.2,.35));
+    advance(activity,10.2,10.5);
+    assert(activity.gazeX<-.5);
+    assert(!activity.activityActive(10.56)); // Lost owner expires without cleanup IPC.
+    assert(activity.activityAttention("curious",.5,-.8,11,.35));
+    assert(activity.visualAttention("neutral",-.6,0,0,11.1,.6));
+    assert(!activity.activityActive(11.1)); // Physical face attention preempts play.
+    assert(!activity.activityAttention("happy",0,0,11.2,.35));
+    activity.clearVisual(12);
+    assert(activity.activityAttention("curious",.5,-.8,12,.35));
+    assert(activity.offer("surprised",.5,0,0,12.1)); // Environmental offers also preempt.
+    assert(!activity.activityActive(12.1));
+    assert(!activity.activityAttention("happy",0,0,12.2,.35));
+    advance(activity,12.2,13);
+    assert(activity.activityAttention("curious",.5,-.8,13,.35));
+    activity.touch(true,200,160,13.1);
+    assert(!activity.activityActive(13.1));
+    assert(!activity.activityAttention("happy",0,0,13.2,.35));
+    activity.touch(false,200,160,13.3);
+    activity.idle(17);
+    assert(activity.activityAttention("curious",.5,-.8,17,.35));
+    activity.clearActivity(17.1);
+    assert(!activity.activityActive(17.1));
+    assert(activity.activityAttention("curious",.5,-.8,17.2,.35));
+    activity.gaze(0,0,17.3,1);
+    assert(!activity.activityActive(17.3));
+    // Firefly drawing remains above the eyes; ball/pebbles use a lower strip.
+    renderer.draw(expression("neutral"),0,0,0,pixels,true);
+    const auto clean=pixels;
+    for(const auto& phase:{"discover","aim","miss","caught","escaped"}){
+        auto frame=clean;
+        renderer.drawActivity({.3f,-.8f,.3f,-.8f,.2,phase},1,frame);
+        assert(frame!=clean);
+        for(int y=86;y<Height;++y)for(int x=0;x<Width;++x)assert(frame[y*Width+x]==clean[y*Width+x]);
+    }
+    for(const auto& family:{"pebbles","ball"})for(const auto& phase:{"discover","aim","cleared","tidied","nudged","settled"}){
+        auto frame=clean;
+        ActivityVisual object{.3f,.8f,.3f,.8f,.2,phase,family,{{{-.6f,.8f}},{{0,.9f}},{{.6f,.75f}}}};
+        renderer.drawActivity(object,1,frame);
+        assert(frame!=clean);
+        size_t visible=0;
+        for(int y=0;y<Height;++y)for(int x=0;x<Width;++x){
+            if(y<215||y>310)assert(frame[y*Width+x]==clean[y*Width+x]);
+            else visible+=frame[y*Width+x]!=clean[y*Width+x];
+        }
+        assert(visible>100);
+    }
     Face slowStroke;
     slowStroke.touch(true, 100, 100, 1);
     for (int i = 1; i <= 150; ++i)

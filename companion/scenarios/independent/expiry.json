@@ -1,0 +1,50 @@
+{
+  "name": "independent-expiry",
+  "engine": "independent",
+  "seed": 4,
+  "duration": 100,
+  "events": [
+    {
+      "at": 33,
+      "kind": "body",
+      "fields": {
+        "touching": true
+      }
+    },
+    {
+      "at": 60,
+      "kind": "body",
+      "fields": {
+        "touching": false
+      }
+    }
+  ],
+  "checks": [
+    {
+      "label": "An expired interruption is abandoned",
+      "match": {
+        "kind": "finished",
+        "result": "Interrupted activity expired"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Expired play never fabricates an accomplishment",
+      "match": {
+        "kind": "attempt",
+        "outcome": "caught"
+      },
+      "at_most": 0
+    },
+    {
+      "label": "No stale celebration",
+      "match": {
+        "kind": "vocal_offer"
+      },
+      "at_most": 0
+    }
+  ],
+  "families": [
+    "firefly"
+  ]
+}

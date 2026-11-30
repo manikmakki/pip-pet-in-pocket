@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import select
+import secrets
 import signal
 import socket
 import time
@@ -82,18 +83,18 @@ def run(args):
     state_lock = open(store.directory/'writer.lock', 'a')
     fcntl.flock(state_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     character = Character(load_profile(args.profile), store.load(time.time()), time.time())
-    attention = None
-    if args.director != 'none':
-        if args.director == 'llm':
-            from llm import LLMDirector
-            director=LLMDirector(args.llm_base_url,args.llm_model,args.llm_timeout,image_root=path.parent)
-        else:
-            director=ScriptedDirector()
-        perception_config = json.loads(Path(args.perception_config).read_text()) if args.perception_config else None
-        attention = ActivityRuntime(director, time.time(),
-                                    restored=character.state.get('attention'),
-                                    perception_config=perception_config, simulated=args.simulation,
-                                    conversation_enabled=getattr(args,'conversation',False))
+    director = None
+    if args.director == 'llm':
+        from llm import LLMDirector
+        director=LLMDirector(args.llm_base_url,args.llm_model,args.llm_timeout,image_root=path.parent)
+    elif args.director == 'scripted':
+        director=ScriptedDirector()
+    perception_config = json.loads(Path(args.perception_config).read_text()) if args.perception_config else None
+    attention = ActivityRuntime(director, time.time(),
+                                restored=character.state.get('attention'),
+                                perception_config=perception_config, simulated=args.simulation,
+                                conversation_enabled=getattr(args,'conversation',False),
+                                local_seed=secrets.randbits(32), local_now=time.monotonic())
     environment=None;calibration_error=None
     calibration_path=Path(args.environment_state) if getattr(args,'environment_state',None) else None
     if calibration_path:
@@ -124,6 +125,7 @@ def run(args):
     observations = {'received': 0, 'accepted_touch_events': 0, 'ignored': 0}
     attention_trace = []
     attention_signature = None
+    local_presenting = False
 
     def checkpoint():
         if attention:
@@ -154,6 +156,13 @@ def run(args):
                 'simulation': args.simulation,
                 'body_snapshot_age_seconds': round(max(0, time.time()-body_sampled_at), 3) if body_sampled_at else None}
 
+    def cancel_play(reason, terminate=False):
+        nonlocal local_presenting
+        attention.independent.pause(time.monotonic(), reason, terminate)
+        if local_presenting:
+            body.request('activity '+json.dumps({'active':False,'at':time.monotonic()}))
+            local_presenting=False
+
     def command(message):
         nonlocal running
         cmd = message.get('command')
@@ -175,6 +184,8 @@ def run(args):
                 records = records[1:]
             return {'ok': True, 'trace': records, 'simulation': args.simulation,
                     'omitted': len(attention_trace)-len(records)}
+        if cmd == 'independent':
+            return {'ok':True, 'independent':attention.independent.status(trace=True)}
         if cmd=='environment':return {'ok':True,'environment':environment.context() if environment else None,
             'trace':list(environment.trace) if environment else []}
         if cmd=='power':
@@ -211,6 +222,7 @@ def run(args):
                 from web_tool import validate_result
                 result=attention.web_result(message.get('turn_id'),validate_result(message.get('result')),now)
             elif cmd=='session_start':
+                cancel_play('Deliberate session')
                 attention.begin_session(message.get('session_id'),now);result={'status':'started'}
             elif cmd=='session_close':
                 attention.end_session(now)
@@ -230,6 +242,7 @@ def run(args):
             if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 1 <= minutes <= 1440:
                 raise ValueError('Quiet duration must be 1..1440 minutes')
             character.state['quiet_until'] = now+minutes*60
+            cancel_play('Quiet: resting', terminate=True)
             ambient_voice.request(json.dumps({'command':'vocal_quiet','quiet':True,
                                              'expires_at':time.monotonic()+1}))
             character.pending_welcome = None
@@ -273,6 +286,7 @@ def run(args):
                             accepted = False if args.simulation else character.interaction(message, time.time())
                             observations['accepted_touch_events' if accepted else 'ignored'] += 1
                             if attention and message.get('source') in ('evdev', 'qt-touch'):
+                                cancel_play('Physical touch')
                                 attention.touch(message, time.time())
                         else:
                             reply = command(message)
@@ -290,7 +304,7 @@ def run(args):
             if mono >= next_body:
                 body_state = body.request('status')
                 body_sampled_at = now
-                next_body = mono+2
+                next_body = mono+(.25 if attention.independent.world else 1.)
                 if attention and body_state is not None and type(body_state.get('touching')) is bool:
                     attention.sync_touch(body_state['touching'], now)
                 if body_state is None:
@@ -312,6 +326,7 @@ def run(args):
                 for reaction in environment.take_reactions():
                     episode=environment.episodes.get(reaction['episode_id'])
                     if episode is None:continue
+                    cancel_play('Environmental attention')
                     if attention:
                         kind=episode['kind'];source='fp4.light' if kind in ('darkened','brightened') else 'fp4.accelerometer'
                         attention._wake('environment',now,{'type':'light.changed' if source=='fp4.light' else 'motion.changed',
@@ -320,7 +335,7 @@ def run(args):
                                            active and not quiet and not blocked)
                 if attention:attention.environment=environment.context()
             if attention:
-                actions = attention.step(now, character.context(now), quiet=quiet,
+                actions = attention.step(now, character.context(now), quiet=quiet or attention.independent.occupied,
                                          body_available=body_state is not None)
                 for action in actions:
                     result = body.request(action['command']) if body_state is not None else None
@@ -332,6 +347,18 @@ def run(args):
                 for entry in attention.drain_trace():
                     attention_trace.append(entry)
                 attention_trace[:] = attention_trace[-128:]
+            # One authoritative local simulation. Presentation acknowledgement
+            # commits outcomes; this path never wakes the cognitive director.
+            packet=attention.local_step(mono,body_state or {},quiet=quiet)
+            if packet['active']:
+                result=body.request('activity '+json.dumps(packet))
+                vocal=attention.independent.presented(result,time.monotonic())
+                local_presenting=bool(result and result.get('accepted'))
+                if vocal:
+                    ambient_voice.request(json.dumps(dict(vocal,command='vocal')))
+                if not local_presenting:next_body=0
+            elif local_presenting:
+                body.request('activity '+json.dumps(packet));local_presenting=False
             activity_state = attention.context(now) if attention else None
             if activity_state and not activity_state.get('session'):
                 signature = json.dumps({k: activity_state.get(k) for k in
@@ -347,7 +374,7 @@ def run(args):
                 if reply and reply.get('ok'):
                     last_baseline = baseline
                     last_baseline_sent = mono
-            if body_state is not None and not (activity_state and activity_state.get('available') and activity_state.get('activity')):
+            if body_state is not None and not attention.independent.occupied and not (activity_state and activity_state.get('available') and activity_state.get('activity')):
                 intent = character.intent(now)
                 if intent:
                     reply = body.request(intent['command'])
@@ -371,6 +398,7 @@ def run(args):
                 os.replace(temporary, path.parent/'mind-status.json')
                 next_status = mono+2
     finally:
+        cancel_play('Shutdown', terminate=True)
         character.advance(time.time())
         try:
             checkpoint()

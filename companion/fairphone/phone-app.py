@@ -39,6 +39,8 @@ def main():
     parser.add_argument('--duration',type=float,default=0)
     args=parser.parse_args();root=args.root.resolve()
     config=json.loads((args.config or root/'config.json').read_text())
+    director=config.get('director','llm')
+    if director not in ('llm','scripted','none'):raise ValueError('Invalid director setting')
     instance_lock=acquire_instance_lock(Path(f'/run/user/{os.getuid()}'),args.state_dir.resolve(),root)
     if instance_lock is None:
         print('Pip is already running. Close the existing Pip before starting another session.',flush=True)
@@ -87,7 +89,7 @@ def main():
         try:
             launch('mind',['python3',str(root/'mind.py'),'--profile',str(root/'personality.json'),
                 '--state-dir',str(args.state_dir/'character'),'--socket',str(session/'mind.sock'),
-                '--body-socket',str(session/'face.sock'),'--director','llm','--conversation',
+                '--body-socket',str(session/'face.sock'),'--director',director,'--conversation',
                 '--llm-base-url',config['llm_base_url'],'--llm-model',config['llm_model'],
                 '--llm-timeout',str(config.get('llm_timeout',20)),
                 '--environment-state',str(args.state_dir/'calibration.json'),

@@ -214,3 +214,39 @@ cannot cancel a pulse already submitted. Breathing requests are bounded to
 15 ms; physical spin-down is unmeasured. Rate is command repetition, not the
 motor's carrier frequency. Faster settings exhibit service jitter. See
 [measurements](VALIDATION.md) and [backend guidance](ACKNOWLEDGEMENTS.md).
+
+## Independent object play
+
+Pip occasionally catches a firefly above its eyes, clears a few pebbles, or nudges
+and follows a ball. The ball and pebbles sit beneath the eyes in the lower third
+of the screen, with larger shapes to make them easier to distinguish. Pip looks
+down toward them. A contracting focus ring marks an attempted action.
+The firefly can escape the committed aim, pebbles disappear only after accepted
+clears, and the ball's motion and bounces follow actual nudges. Long quiet gaps
+are intentional. No tap, score, feeding or acknowledgment is required.
+
+Some discoveries, catches, misses, tidying completions, bounces and settling
+moments use the existing F calls. Most events stay silent, and all three
+activities share the same audio cooldown; switching objects does not queue more
+sound. Touch and deliberate conversation retain priority.
+
+**Independent play** is on by default, including after upgrading old settings.
+Touch the face to reveal the gear, then use **Pip settings → Independent play**
+to turn it off. The choice is remembered independently of character learning.
+Voice mute leaves silent play available. Quiet hours and an explicit Quiet
+request pause play so Pip can settle. Camera and microphone permissions are not
+required. Existing petting, gestures and deliberate conversations take priority.
+
+The initial delay is 25–55 seconds, followed by short bouts separated by 90–180
+seconds of quiet. A family cooldown and recent history encourage rotation.
+A short interruption may resume the same object state, including partially
+cleared pebbles; an expired pursuit disappears without invented completion.
+For a diagnostic summary, send `{"command":"independent"}` to mind through the
+existing runtime inspection tool. This is a bounded virtual-activity trace and
+does not represent observations of insects in the room.
+
+For the current owner-requested listening trial, the installed quiet-hours
+schedule is suspended and voice remains enabled at the existing 0.35 setting.
+The former schedule is saved in `~/.local/state/pip-phone/quiet-hours-before-trial.json`.
+Explicit Quiet still pauses play and calls. This temporary installed-profile
+change does not alter the repository's normal quiet-hours defaults.

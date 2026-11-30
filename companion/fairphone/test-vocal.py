@@ -60,7 +60,8 @@ class VocalTests(unittest.TestCase):
         self.popen=patch('voice.subprocess.Popen',side_effect=self.spawn);self.popen.start()
         folder=self.root/'vocal';folder.mkdir()
         for name,duration in [('01_curiosity.wav',.54),('02_recognition.wav',.76),
-                              ('03_contentment.wav',2.45),('04_surprise.wav',.32)]:
+                              ('03_contentment.wav',2.45),('04_surprise.wav',.32),('05_playfulness.wav',.8),
+                              ('06_uncertainty.wav',.91),('07_relaxation.wav',1.28)]:
             with wave.open(str(folder/name),'wb') as audio:
                 audio.setparams((1,2,44100,0,'NONE','not compressed'))
                 audio.writeframes(bytes(round(duration*44100)*2))
@@ -184,6 +185,66 @@ class VocalTests(unittest.TestCase):
         self.service.body.status['settings']={'vocal_enabled':True,'vocal_volume':.2}
         self.lease(quiet=True);self.assertFalse(self.call()['accepted'])
         self.assertEqual(self.processes,[])
+
+    def activity(self,event='catch-1',**changes):
+        body=self.service.body.status
+        body['settings']['independent_enabled']=True
+        body['independent']={'active':True,'phase':'caught','id':'firefly-1','outcome_id':event}
+        return self.call('activity',call='playfulness',event_id=event,activity_id='firefly-1',**changes)
+
+    def test_activity_call_requires_current_catch_and_yields_on_touch(self):
+        self.assertTrue(self.activity()['accepted'])
+        self.assertEqual(Path(self.arguments[-1][3]).name,'05_playfulness.wav')
+        self.assertAlmostEqual(self.service.vocal_state['gain'],.1)
+        self.service.body.status['touching']=True
+        self.service.acoustic_body=self.service.body.status
+        self.service._vocal_tick(self.now)
+        self.assertIsNone(self.service.vocal_playback)
+        self.now+=130;self.lease()
+        self.assertFalse(self.activity('catch-2')['accepted'])
+
+    def test_activity_context_cannot_bypass_global_family_or_quiet_limits(self):
+        self.assertTrue(self.activity()['accepted']);self.service._stop_vocal()
+        self.now+=13;self.lease()
+        self.assertFalse(self.activity('catch-2')['accepted'])
+        self.now+=120;self.lease(quiet=True)
+        self.assertFalse(self.activity('catch-3')['accepted'])
+        self.lease();self.service.turn='explicit'
+        self.assertFalse(self.activity('catch-4')['accepted'])
+        self.service.turn=None
+        self.assertTrue(self.activity('catch-5')['accepted']);self.service._stop_vocal()
+        self.now+=1;self.lease()
+        self.assertFalse(self.call('environment')['accepted'])
+
+    def test_stale_activity_provenance_is_dropped_and_disable_cancels_playback(self):
+        body=self.service.body.status
+        body['settings']['independent_enabled']=True
+        body['independent']={'active':True,'phase':'caught','id':'new-pursuit','outcome_id':'new-catch'}
+        self.assertFalse(self.call('activity',call='playfulness',activity_id='old-pursuit',event_id='old-catch')['accepted'])
+        self.assertTrue(self.activity()['accepted'])
+        body['settings']['independent_enabled']=False
+        self.service.acoustic_body=body;self.service._vocal_tick(self.now)
+        self.assertIsNone(self.service.vocal_playback)
+
+    def test_activity_vocabulary_requires_matching_current_event(self):
+        for kind,call in (('discover','curiosity'),('caught','playfulness'),('miss','uncertainty'),
+                          ('tidied','contentment'),('bounce','surprise'),('settled','relaxation')):
+            self.now+=130;self.lease();body=self.service.body.status
+            body['settings']['independent_enabled']=True
+            body['independent']={'active':True,'id':'world','phase':'observe',
+                'event':{'id':kind,'kind':kind,'call':call}}
+            self.assertTrue(self.call('activity',call=call,activity_id='world',event_id=kind)['accepted'])
+            if call=='contentment':self.assertAlmostEqual(self.service.vocal_state['gain'],.1)
+            self.service._stop_vocal()
+        self.now+=130;self.lease()
+        self.assertFalse(self.call('activity',call='playfulness',activity_id='world',event_id='settled')['accepted'])
+
+    def test_changing_activity_event_cancels_obsolete_sound(self):
+        self.assertTrue(self.activity()['accepted'])
+        self.service.body.status['independent']['event']={'id':'new','kind':'discover','call':'curiosity'}
+        self.service.acoustic_body=self.service.body.status
+        self.service._vocal_tick(self.now)
+        self.assertIsNone(self.service.vocal_playback)
 
     def test_expired_duplicate_and_busy_contexts_are_dropped_without_queue(self):
         self.assertFalse(self.call(expires_at=self.now-.1)['accepted'])

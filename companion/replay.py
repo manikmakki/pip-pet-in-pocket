@@ -86,6 +86,11 @@ def run_scenario(path_or_dict, action_sink=None, event_sink=None, realtime=False
     elapsed wall time must span the later interruption.
     """
     spec = _scenario(path_or_dict)
+    if spec.get('engine') == 'independent':
+        from independent_replay import run_independent_scenario
+        if any(callback is not None for callback in (action_sink, event_sink, tick_sink)) or realtime:
+            raise ValueError('Independent fixtures use isolated headless acknowledgements')
+        return run_independent_scenario(spec)
     if spec.get('engine') == 'visual':
         from visual_replay import run_visual_scenario
         if any(callback is not None for callback in (action_sink, event_sink, tick_sink)):
@@ -200,7 +205,7 @@ def main():
     parser.add_argument('--output', type=Path, help='Write full JSON trace to this path.')
     parser.add_argument('--realtime', action='store_true', help='Pace virtual events in wall time.')
     args = parser.parse_args()
-    paths = (sorted(SCENARIOS.glob('*.json')) + sorted((SCENARIOS / 'visual').glob('*.json'))
+    paths = (sorted(SCENARIOS.glob('*.json')) + sorted((SCENARIOS / 'visual').glob('*.json')) + sorted((SCENARIOS / 'independent').glob('*.json'))
              if args.scenario == 'all' else [args.scenario])
     results = [run_scenario(path, realtime=args.realtime) for path in paths]
     output = results if args.scenario == 'all' else results[0]

@@ -10,18 +10,19 @@
 // Foreground controls are application preferences, never character memories.
 class SettingsPanel : public QQuickPaintedItem {
     QString path, error;
-    bool vision=false, acoustic=false, vocal=false, opened=false;
+    bool vision=false, acoustic=false, vocal=false, opened=false, independent=true;
     double vocalVolume=.2;
     double revealedUntil=0;
     QString paintedState;
     static double clock(){return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-    QRectF panel() const {return QRectF(width()*.07,std::max(58.,height()*.12),width()*.86,width()*.86*580/480.);}
+    QRectF panel() const {return QRectF(width()*.07,std::max(58.,height()*.12),width()*.86,width()*.86*670/480.);}
     QRectF gear() const {double s=width()/480.;return QRectF(width()-66*s,height()-68*s,50*s,50*s);}
 public:
     PhoneFeedback* feedback=nullptr;
     std::function<void(bool)> changed;
     std::function<void(bool)> acousticChanged;
     std::function<void(bool,double)> vocalChanged;
+    std::function<void(bool)> independentChanged;
     std::function<QJsonObject()> cameraState, detectorState, acousticState;
     explicit SettingsPanel(QString file,QQuickItem* parent):QQuickPaintedItem(parent),path(file){
         setZ(6);setFillColor(Qt::transparent);setOpaquePainting(false);
@@ -34,6 +35,9 @@ public:
                    record.object()["version"].toInt()==1 && record.object()["passive_vision"].isBool() &&
                    (record.object()["passive_acoustic"].isUndefined()||record.object()["passive_acoustic"].isBool())){
                     auto values=record.object();
+                    if(!values.contains("independent_enabled"))independent=true;
+                    else if(values.value("independent_enabled").isBool())independent=values.value("independent_enabled").toBool();
+                    else {independent=false;error="Activity settings could not be read; play is off.";}
                     vision=values["passive_vision"].toBool();acoustic=values["passive_acoustic"].toBool();
                     // Version-one perception preferences remain valid with voice off.
                     bool validEnabled=values["vocal_enabled"].isUndefined()||values["vocal_enabled"].isBool();
@@ -52,7 +56,7 @@ public:
             auto sound=acousticState?acousticState():QJsonObject();
             QJsonObject visible{{"gear",gearVisible()},{"open",opened},{"camera",camera["active"]},{"microphone",sound["active"]}};
             if(opened){visible["vision"]=vision;visible["error"]=error;visible["camera_ready"]=camera["ready"];
-                visible["detector"]=detector["available"];visible["reason"]=detector["reason"];visible["acoustic"]=acoustic;visible["sound_reason"]=sound["reason"];visible["vocal"]=vocal;visible["volume"]=vocalVolume;}
+                visible["detector"]=detector["available"];visible["reason"]=detector["reason"];visible["acoustic"]=acoustic;visible["sound_reason"]=sound["reason"];visible["vocal"]=vocal;visible["volume"]=vocalVolume;visible["independent"]=independent;}
             QString state=QString::fromUtf8(QJsonDocument(visible).toJson(QJsonDocument::Compact));
             if(state!=paintedState){paintedState=state;update();}
         });timer->start();
@@ -60,6 +64,7 @@ public:
     bool enabled() const{return vision;}
     bool acousticEnabled() const{return acoustic;}
     bool vocalEnabled() const{return vocal;}
+    bool independentEnabled() const{return independent;}
     double vocalGain() const{return vocalVolume;}
     bool isOpen() const{return opened;}
     bool gearVisible() const{return opened||clock()<revealedUntil;}
@@ -70,28 +75,34 @@ public:
     bool configure(bool enabled){return configurePreferences(enabled,acoustic);}
     bool configureAcoustic(bool enabled){return configurePreferences(vision,enabled);}
     bool configureVocal(bool enabled,double volume){return configurePreferences(vision,acoustic,enabled,volume);}
+    bool configureIndependent(bool enabled){return configurePreferences(vision,acoustic,vocal,vocalVolume,enabled);}
     bool configurePreferences(bool enabled,bool sound){return configurePreferences(enabled,sound,vocal,vocalVolume);}
     bool configurePreferences(bool enabled,bool sound,bool calls,double volume){
+        return configurePreferences(enabled,sound,calls,volume,independent);
+    }
+    bool configurePreferences(bool enabled,bool sound,bool calls,double volume,bool activities){
         if(!std::isfinite(volume)||volume<0||volume>.5){error="Invalid voice volume.";update();return false;}
         // Stopping capture must never depend on storage availability.
         if(!enabled){vision=false;if(changed)changed(false);update();}
         if(!sound){acoustic=false;if(acousticChanged)acousticChanged(false);update();}
         // Muting is immediate even when storage is unavailable.
         if(!calls||volume==0){vocal=calls;vocalVolume=volume;if(vocalChanged)vocalChanged(calls,volume);update();}
+        if(!activities){independent=false;if(independentChanged)independentChanged(false);update();}
         QSaveFile output(path);
         if(!output.open(QIODevice::WriteOnly)) {error="Could not save settings.";update();return false;}
         output.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
-        auto data=QJsonDocument(QJsonObject{{"version",1},{"passive_vision",enabled},{"passive_acoustic",sound},{"vocal_enabled",calls},{"vocal_volume",volume}}).toJson();
+        auto data=QJsonDocument(QJsonObject{{"version",1},{"passive_vision",enabled},{"passive_acoustic",sound},{"vocal_enabled",calls},{"vocal_volume",volume},{"independent_enabled",activities}}).toJson();
         if(output.write(data)!=data.size()||!output.commit()){error="Could not save settings.";update();return false;}
-        vision=enabled;acoustic=sound;vocal=calls;vocalVolume=volume;error.clear();
+        vision=enabled;acoustic=sound;vocal=calls;vocalVolume=volume;independent=activities;error.clear();
         if(enabled&&changed)changed(true);
         if(sound&&acousticChanged)acousticChanged(true);
         if(calls&&volume>0&&vocalChanged)vocalChanged(calls,volume);
+        if(activities&&independentChanged)independentChanged(true);
         update();return true;
     }
     QJsonObject status() const {
         auto g=gear(),p=panel();
-        return {{"passive_vision",vision},{"passive_acoustic",acoustic},{"vocal_enabled",vocal},{"vocal_volume",vocalVolume},{"open",opened},{"gear_visible",gearVisible()},
+        return {{"passive_vision",vision},{"passive_acoustic",acoustic},{"vocal_enabled",vocal},{"vocal_volume",vocalVolume},{"independent_enabled",independent},{"open",opened},{"gear_visible",gearVisible()},
                 {"error",error},{"gear_bounds",QJsonArray{g.x(),g.y(),g.width(),g.height()}},
                 {"panel_bounds",QJsonArray{p.x(),p.y(),p.width(),p.height()}}};
     }
@@ -109,7 +120,8 @@ public:
             double levels[]={.1,.2,.35};int index=int((p.x()-200)/(260./3));
             if(index>=0&&index<3)configureVocal(vocal,levels[index]);
         }
-        if(feedback&&p.y()>=443&&p.y()<491){
+        if(QRectF(20,405,440,64).contains(p))configureIndependent(!independent);
+        if(feedback&&p.y()>=531&&p.y()<579){
             auto h=feedback->status();bool tuned=h["mode"].toString()=="breathing";
             int count=tuned?3:4,index=int((p.x()-20)/(440./count));
             if(p.x()>=20&&p.x()<460&&index>=0&&index<count){
@@ -143,8 +155,8 @@ public:
         }
         if(!opened)return;
         auto bounds=panel();p->save();p->translate(bounds.topLeft());p->scale(bounds.width()/480.,bounds.width()/480.);
-        p->setPen(QPen(QColor("#587f83"),1.2));p->setBrush(QColor("#0a1d22"));p->drawRoundedRect(QRectF(1,1,478,560),25,25);
-        p->drawEllipse(QPointF(270,570),8,8);
+        p->setPen(QPen(QColor("#587f83"),1.2));p->setBrush(QColor("#0a1d22"));p->drawRoundedRect(QRectF(1,1,478,650),25,25);
+        p->drawEllipse(QPointF(270,660),8,8);
         QFont f=p->font();f.setPixelSize(23);p->setFont(f);p->setPen(QColor("#effffb"));
         p->drawText(QRectF(24,18,400,42),Qt::AlignVCenter,"Pip settings");p->drawText(QRectF(425,15,40,40),Qt::AlignCenter,"×");
         p->setBrush(QColor("#123039"));p->setPen(Qt::NoPen);p->drawRoundedRect(QRectF(20,78,440,64),16,16);
@@ -172,17 +184,21 @@ public:
         for(int i=0;i<3;++i){double x=200+i*260./3;
             p->setBrush(QColor(i==nearest?"#20504f":"#102a31"));p->setPen(QPen(QColor("#426166"),1));p->drawRoundedRect(QRectF(x,364,260./3-5,35),10,10);
             p->setPen(QColor("#c0dfdc"));p->drawText(QRectF(x,364,260./3-5,35),Qt::AlignCenter,volumes[i]);}
-        f.setPixelSize(18);p->setFont(f);p->setPen(QColor("#d8f6ee"));p->drawText(QRectF(25,405,430,32),Qt::AlignVCenter,"Purr");
+        p->setBrush(QColor("#123039"));p->setPen(Qt::NoPen);p->drawRoundedRect(QRectF(20,405,440,64),16,16);
+        f.setPixelSize(19);p->setFont(f);p->setPen(QColor("#d8f6ee"));p->drawText(QRectF(35,414,310,26),Qt::AlignVCenter,"Independent play");
+        p->setPen(QColor(independent?"#63e5b1":"#99afb1"));p->drawText(QRectF(365,415,75,25),Qt::AlignCenter,independent?"On":"Off");
+        f.setPixelSize(13);p->setFont(f);p->setPen(QColor("#9fbabc"));p->drawText(QRectF(35,440,390,22),Qt::AlignVCenter,"Occasional play; Pip rests during Quiet");
+        f.setPixelSize(18);p->setFont(f);p->setPen(QColor("#d8f6ee"));p->drawText(QRectF(25,493,430,32),Qt::AlignVCenter,"Purr");
         auto h=feedback?feedback->status():QJsonObject();bool tuned=h["mode"].toString()=="breathing";
         QStringList labels=tuned?QStringList{"Off","On · tuned","Original"}:QStringList{"Off","Soft","Medium","Firm"};
         double cell=440./labels.size();
         for(int i=0;i<labels.size();++i){
             bool selected=!h["feedbackEnabled"].toBool()?i==0:tuned?i==1:i==(h["strength"].toDouble()<.26?1:h["strength"].toDouble()<.39?2:3);
-            p->setBrush(QColor(selected?"#20504f":"#102a31"));p->setPen(QPen(QColor("#426166"),1));p->drawRoundedRect(QRectF(20+i*cell,443,cell-5,48),12,12);
-            f.setPixelSize(15);p->setFont(f);p->setPen(QColor("#c0dfdc"));p->drawText(QRectF(20+i*cell,443,cell-5,48),Qt::AlignCenter,labels[i]);
+            p->setBrush(QColor(selected?"#20504f":"#102a31"));p->setPen(QPen(QColor("#426166"),1));p->drawRoundedRect(QRectF(20+i*cell,531,cell-5,48),12,12);
+            f.setPixelSize(15);p->setFont(f);p->setPen(QColor("#c0dfdc"));p->drawText(QRectF(20+i*cell,531,cell-5,48),Qt::AlignCenter,labels[i]);
         }
         f.setPixelSize(13);p->setFont(f);p->setPen(QColor("#9fbabc"));
-        p->drawText(QRectF(25,505,430,42),Qt::TextWordWrap,error.isEmpty()?"Preferences are remembered. Camera observations can inform conversations.":error);
+        p->drawText(QRectF(25,593,430,42),Qt::TextWordWrap,error.isEmpty()?"Preferences are remembered. Camera observations can inform conversations.":error);
         p->restore();
     }
 };

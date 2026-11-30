@@ -87,7 +87,7 @@ def main():
             target=assets/entry['destination'];target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(file,target)
         elif kind=='fixture':shutil.copyfile(file,args.output/entry['destination'])
         else:raise ValueError('Unknown asset kind')
-    for name in ['mind.py','continuity.py','activity.py','perception.py','visual_attention.py','acoustic.py','llm.py','web_tool.py','environment.py','environment-policy.json','personality.json']:
+    for name in ['mind.py','continuity.py','activity.py','independent.py','perception.py','visual_attention.py','acoustic.py','llm.py','web_tool.py','environment.py','environment-policy.json','personality.json']:
         shutil.copyfile(root/name,args.output/name)
     for name in ['phone-app.py','voice.py','vision.py','measure-tracking.py','speech.py','pip.svg','camera-view.qml','haptics.qml','purr.js']:
         shutil.copyfile(source/name,args.output/name)

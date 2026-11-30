@@ -1,0 +1,43 @@
+{
+  "name": "independent-firefly",
+  "engine": "independent",
+  "seed": 1,
+  "duration": 3600,
+  "checks": [
+    {
+      "label": "Pip initiates occasional firefly bouts",
+      "match": {
+        "kind": "started"
+      },
+      "at_least": 2,
+      "at_most": 30
+    },
+    {
+      "label": "Geometric catches occur",
+      "match": {
+        "kind": "attempt",
+        "outcome": "caught"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Pursuits also miss",
+      "match": {
+        "kind": "attempt",
+        "outcome": "miss"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Playfulness is tied to catches",
+      "match": {
+        "kind": "vocal_offer",
+        "call": "playfulness"
+      },
+      "at_least": 1
+    }
+  ],
+  "families": [
+    "firefly"
+  ]
+}

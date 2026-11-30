@@ -197,6 +197,7 @@ float Face::random(float lo, float hi) {
     return std::uniform_real_distribution<float>(lo, hi)(rng_);
 }
 void Face::setExpression(const std::string &name, double now, double duration) {
+    clearActivity(now);
     ambientOffer_ = false;
     clearVisual(now);
     tiltUntil_ = 0;
@@ -207,6 +208,7 @@ void Face::setExpression(const std::string &name, double now, double duration) {
     clip_ = nullptr;
 }
 void Face::gaze(float x, float y, double now, double duration) {
+    clearActivity(now);
     ambientOffer_ = false;
     clearVisual(now);
     tiltUntil_ = 0;
@@ -286,6 +288,7 @@ void Face::touch(bool down, float x, float y, double now, bool physical) {
     touching = down;
 }
 void Face::idle(double now) {
+    clearActivity(now);
     ambientOffer_ = false;
     clearVisual(now);
     tiltUntil_ = 0;
@@ -296,6 +299,7 @@ void Face::idle(double now) {
     lastInteraction_ = now;
 }
 void Face::play(const Clip *c, double now) {
+    clearActivity(now);
     ambientOffer_ = false;
     clearVisual(now);
     tiltUntil_ = 0;
@@ -306,6 +310,7 @@ void Face::play(const Clip *c, double now) {
     currentExpression = "clip:" + c->name;
 }
 void Face::setShowcase(bool value, double now) {
+    clearActivity(now);
     showcase_ = value;
     nextShowcase_ = now;
     showcaseIndex_ = 0;
@@ -352,6 +357,7 @@ bool Face::visualAttention(const std::string &name, float x, float y, float tilt
     }
     if(clip_ || now<expressionUntil_ || now<gazeUntil_)
         return false;
+    clearActivity(now);
     visualExpression_ = name;
     visualX_ = clamp(x, -1, 1);
     visualY_ = clamp(y, -1, 1);
@@ -365,6 +371,21 @@ void Face::clearVisual(double now) {
     if (visualUntil_ > 0) nextLook_ = std::max(nextLook_, now + 1.);
     visualUntil_ = 0;
     visualHand_ = false;
+}
+bool Face::activityAttention(const std::string &name, float x, float y, double now, double duration) {
+    expression(name);
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(duration) || duration<=0 ||
+        touching || showcase_ || clip_ || now<expressionUntil_ || now<gazeUntil_ ||
+        now<visualUntil_ || now-lastTouch_<3)
+        return false;
+    activityExpression_=name;activityX_=clamp(x,-1,1);activityY_=clamp(y,-1,1);
+    activityUntil_=now+std::min(duration,.35);
+    return true;
+}
+bool Face::activityActive(double now) const {return now<activityUntil_ && !touching;}
+void Face::clearActivity(double now) {
+    if(activityUntil_>0)nextLook_=std::max(nextLook_,now+.5);
+    activityUntil_=0;
 }
 void Face::tilt(float angle, double now, double duration) {
     if (!std::isfinite(angle) || !std::isfinite(duration) || touching) return;
@@ -400,19 +421,21 @@ void Face::update(double now, double dt) {
         }
     }
     bool visualActive = now < visualUntil_ && !touching;
+    bool localActive = activityActive(now) && !visualActive;
     if (!clip_ && now >= expressionUntil_) {
-        currentExpression = visualActive ? visualExpression_ : baseline_.empty() ? ((now - lastInteraction_ > 75)
+        currentExpression = visualActive ? visualExpression_ : localActive ? activityExpression_ : baseline_.empty() ? ((now - lastInteraction_ > 75)
                                                      ? "sleepy"
                                                      : (affection_ > .35 ? "content" : "neutral"))
                                               : baseline_;
         target_ = expression(currentExpression);
     }
     if (visualActive) { targetX_ = visualX_; targetY_ = visualY_; }
+    else if (localActive) { targetX_=activityX_;targetY_=activityY_; }
     float tilt = !touching && now < tiltUntil_ ? expressiveTilt_ : visualActive ? visualTilt_ : 0;
     headTilt_ += (tilt - headTilt_) * (1 - std::exp(-float(dt) * 7.f));
     // Restore the original quick, critically damped gaze. Attention policy
     // controls how often targets change; motion itself should remain responsive.
-    if (!visualActive && now >= gazeUntil_ && now >= nextLook_ && !touching) {
+    if (!visualActive && !localActive && now >= gazeUntil_ && now >= nextLook_ && !touching) {
         targetX_ = random(-.75, .75);
         targetY_ = random(-.38, .35);
         nextLook_ = now + random(1.8, 4.8);
@@ -463,6 +486,7 @@ std::string Face::status(double now) const {
     s << ",\"visual_active\":" << (now < visualUntil_ && !touching ? "true" : "false")
       << ",\"following_hand\":" << (followingHand(now) ? "true" : "false")
       << ",\"head_tilt\":" << headTilt_;
+    s << ",\"activity_active\":" << (activityActive(now) ? "true" : "false");
     return s.str();
 }
 
@@ -470,6 +494,63 @@ Renderer::Renderer() {
     for (size_t i = 0; i < glow_.size(); i++) {
         float d = i / 64.f;
         glow_[i] = std::exp(-d * d / 26.f);
+    }
+}
+void Renderer::drawActivity(const ActivityVisual &o, double time, std::vector<uint32_t> &pixels) const {
+    if(pixels.size()!=Width*Height)return;
+    const bool lower=o.family=="pebbles"||o.family=="ball";
+    const int firstRow=lower?215:14, lastRow=lower?310:85;
+    const float x=240+o.x*175, y=156+o.y*120;
+    const float aimX=240+o.aimX*175, aimY=156+o.aimY*120;
+    const bool caught=o.phase=="caught", escaped=o.phase=="escaped"||o.phase=="settled";
+    const float fade=escaped?float(std::max(0.,1-o.phaseAge)):1.f;
+    auto dot=[&](float cx,float cy,float radius,float gain,int red,int green,int blue){
+        for(int py=std::max(firstRow,int(cy-radius));py<=std::min(lastRow,int(cy+radius));++py)
+            for(int px=std::max(0,int(cx-radius));px<=std::min(Width-1,int(cx+radius));++px){
+                float d=std::hypot(px+.5f-cx,py+.5f-cy);
+                float a=std::max(0.f,1-d/radius);a=a*a*gain;
+                auto& pixel=pixels[py*Width+px];
+                int r=std::min(255,int((pixel>>16)&255)+int(red*a));
+                int g=std::min(255,int((pixel>>8)&255)+int(green*a));
+                int b=std::min(255,int(pixel&255)+int(blue*a));
+                pixel=uint32_t((r<<16)|(g<<8)|b);
+            }
+    };
+    auto stone=[&](float cx,float cy,float rx,float ry,int red,int green,int blue,float opacity){
+        for(int py=std::max(firstRow,int(cy-ry-1));py<=std::min(lastRow,int(cy+ry+1));++py)
+            for(int px=std::max(0,int(cx-rx-1));px<=std::min(Width-1,int(cx+rx+1));++px){
+                float dx=(px+.5f-cx)/rx,dy=(py+.5f-cy)/ry;
+                float a=std::clamp((1-std::hypot(dx,dy))*std::min(rx,ry),0.f,1.f)*opacity;
+                float shade=std::clamp(.85f-.15f*dy-.1f*dx,.6f,1.f);
+                auto& pixel=pixels[py*Width+px];
+                int r=int(((pixel>>16)&255)*(1-a)+red*shade*a);
+                int g=int(((pixel>>8)&255)*(1-a)+green*shade*a);
+                int b=int((pixel&255)*(1-a)+blue*shade*a);
+                pixel=uint32_t((r<<16)|(g<<8)|b);
+            }
+    };
+    if(o.phase=="aim" || o.phase=="miss" || o.phase=="cleared" || o.phase=="nudged"){
+        float radius=o.phase=="aim"?float(std::max(6.,20-o.phaseAge*22)):float(8+o.phaseAge*15);
+        float gain=o.phase=="aim"?.34f:float(std::max(0.,.35-o.phaseAge*.5));
+        for(int i=0;i<32;++i){float angle=i*6.2831853f/32;
+            dot(aimX+std::cos(angle)*radius,aimY+std::sin(angle)*radius,1.7f,gain,95,190,170);}
+    }
+    if(o.family=="pebbles"){
+        for(const auto& p:o.objects)stone(240+p[0]*175,156+p[1]*120,10,7,155,190,182,fade);
+        if(o.phase=="tidied")for(int i=0;i<3;++i)dot(x+(i-1)*9,y-3,3,float(std::max(0.,1-o.phaseAge)),130,210,175);
+    }else if(o.family=="ball"){
+        dot(x,y,17,.25f*fade,70,170,170);
+        stone(x,y,12,12,130,222,210,fade);
+        dot(x-3.6f,y-4,4.4f,.7f*fade,210,255,250);
+    }else if(caught){
+        for(int i=0;i<5;++i){float angle=i*6.2831853f/5;
+            float radius=float(4+o.phaseAge*18),gain=float(std::max(0.,1-o.phaseAge));
+            dot(x+std::cos(angle)*radius,y+std::sin(angle)*radius,3,gain,230,245,130);}
+    }else{
+        float pulse=float(.78+.18*std::sin(time*7));
+        dot(x,y,12,pulse*fade*.45f,140,190,55);
+        dot(x,y,4.2f,fade,255,255,165);
+        dot(x,y,1.8f,fade,255,255,235);
     }
 }
 void Renderer::draw(const Pose &p, float gazeX, float gazeY, double time,

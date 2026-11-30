@@ -15,7 +15,32 @@ from unittest.mock import patch
 import wave
 
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
-from voice import VoiceService
+from voice import VoiceService, Peer
+
+
+class PeerTests(unittest.TestCase):
+    def test_timed_out_reply_cannot_become_another_commands_status(self):
+        with tempfile.TemporaryDirectory(prefix='pip-peer-') as directory:
+            path=Path(directory)/'body.sock'
+            server=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
+            server.bind(str(path));server.settimeout(1)
+            peer=Peer(path,directory)
+            try:
+                peer.socket.settimeout(.01)
+                self.assertFalse(peer.request('old-command')['ok'])
+                _,old_address=server.recvfrom(4096)
+                self.assertNotEqual(old_address,str(peer.local))
+                with self.assertRaises(FileNotFoundError):
+                    server.sendto(b'{"ok":true}',old_address)
+                result=[]
+                worker=threading.Thread(target=lambda:result.append(peer.request('status')))
+                worker.start()
+                message,address=server.recvfrom(4096)
+                self.assertEqual(message,b'status')
+                server.sendto(b'{"ok":true,"active":true,"visible":true}',address)
+                worker.join(timeout=1)
+                self.assertEqual(result,[{'ok':True,'active':True,'visible':True}])
+            finally:peer.close();server.close()
 
 
 class Recognizer:

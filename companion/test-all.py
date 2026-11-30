@@ -13,7 +13,7 @@ def main():
     parser.add_argument('--output',type=Path,help='Optional local JSON report')
     args=parser.parse_args();root=Path(__file__).resolve().parent
     suites=[[sys.executable,str(root/name)] for name in [
-        'test-continuity.py','test-perception.py','test-visual-attention.py','test-arrival-voice.py','test-acoustic.py','test-activity.py','test-replay.py',
+        'test-continuity.py','test-perception.py','test-visual-attention.py','test-arrival-voice.py','test-acoustic.py','test-activity.py','test-independent.py','test-replay.py',
         'test-environment.py','test-environment-service.py','test-llm.py','test-web.py',
         'fairphone/test-voice.py','fairphone/test-vocal.py','fairphone/test-vocal-assets.py',
         'fairphone/test-instance.py','fairphone/test-process-guard.py','fairphone/test-vision.py']]

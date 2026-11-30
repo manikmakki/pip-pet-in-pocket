@@ -10,6 +10,7 @@ import threading
 import time
 
 from perception import Perception
+from independent import IndependentActivities
 
 EXPRESSIONS = {'neutral', 'curious', 'happy', 'content', 'surprised',
                'focused', 'sleepy', 'sad', 'playful'}
@@ -215,9 +216,13 @@ class ScriptedDirector:
 
 
 class ActivityRuntime:
-    def __init__(self, director, now, restored=None, perception_config=None, simulated=False, conversation_enabled=False):
+    def __init__(self, director, now, restored=None, perception_config=None, simulated=False, conversation_enabled=False,
+                 local_seed=None, local_now=0, local_families=None):
         self.director = director
         self.simulated = bool(simulated)
+        # Same lifecycle owner, separate execution health from remote cognition.
+        # Virtual object state never enters the legacy character checkpoint.
+        self.independent = None if local_seed is None else IndependentActivities(local_seed, local_now, local_families)
         self.perception = Perception(perception_config)
         self.activity = None
         self.suspended = None
@@ -651,6 +656,13 @@ class ActivityRuntime:
         self._results.append(dict(safe, id=action_id, kind='expression', simulated=self.simulated))
         self._results = self._results[-8:]
 
+    def local_step(self, mono, body, quiet=False):
+        """Progress local play independently of the director's availability."""
+        if self.independent is None or self._closed:
+            return {'active':False,'at':mono}
+        return self.independent.tick(mono,body,quiet=quiet,
+                                     session=bool(self.session or self._conversation or self.touching))
+
     def context(self, now):
         baseline = None
         if self.available and self.activity is not None and not self.touching:
@@ -661,7 +673,8 @@ class ActivityRuntime:
                 'baseline': baseline, 'revision': self.revision, 'last_error': self.last_error,
                 'simulated': self.simulated, 'perception': self.perception.snapshot(now),
                 'episodes': copy.deepcopy(self.episodes), 'trace_count': len(self._trace),
-                'session':self.session}
+                'session':self.session, 'touching':self.touching,
+                'independent':self.independent.status() if self.independent else None}
 
     def persistent(self, now):
         if self.session:

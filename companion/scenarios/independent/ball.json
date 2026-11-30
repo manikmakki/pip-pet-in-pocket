@@ -1,0 +1,41 @@
+{
+  "name": "independent-ball",
+  "engine": "independent",
+  "families": [
+    "ball"
+  ],
+  "seed": 3,
+  "duration": 1200,
+  "checks": [
+    {
+      "label": "Accepted nudges change ball motion",
+      "match": {
+        "kind": "nudged"
+      },
+      "at_least": 2
+    },
+    {
+      "label": "The moving ball actually bounces",
+      "match": {
+        "kind": "bounce"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Ball play ends without a formal catch",
+      "match": {
+        "kind": "attempt",
+        "outcome": "caught"
+      },
+      "at_most": 0
+    },
+    {
+      "label": "Bounces can express surprise",
+      "match": {
+        "kind": "vocal_offer",
+        "call": "surprise"
+      },
+      "at_least": 1
+    }
+  ]
+}

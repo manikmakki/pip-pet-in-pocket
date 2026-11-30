@@ -20,13 +20,16 @@ import wave
 from speech import Voice, Vosk
 from web_tool import validate_result
 from acoustic import AcousticAwareness
+from independent import ACTIVITY_CALLS
 
 
 # Original masters stay unchanged; surprise also has two approved offline derivatives.
 VOCAL_FILES={'curiosity':'01_curiosity.wav','recognition':'02_recognition.wav',
-             'contentment':'03_contentment.wav','surprise':'04_surprise.wav'}
+             'contentment':'03_contentment.wav','surprise':'04_surprise.wav',
+             'playfulness':'05_playfulness.wav','uncertainty':'06_uncertainty.wav',
+             'relaxation':'07_relaxation.wav'}
 VOCAL_GLOBAL_COOLDOWN=12.0
-VOCAL_COOLDOWNS={'petting':30.0,'environment':90.0,'arrival':120.0}
+VOCAL_COOLDOWNS={'petting':30.0,'environment':90.0,'arrival':120.0,'activity':120.0}
 VOCAL_DEFAULT_VOLUME=.20
 VOCAL_MAX_VOLUME=.50
 CONTENTMENT_GAIN=1.5  # Help the low petting call carry; retain the 0.50 ceiling.
@@ -44,7 +47,10 @@ def pulse_volume(linear_gain):
 
 class Peer:
     def __init__(self,path,directory):
-        self.path=str(path);self.local=Path(directory)/('voice-peer-'+uuid.uuid4().hex[:8]+'.sock')
+        self.path=str(path);self.directory=Path(directory)
+        self._open()
+    def _open(self):
+        self.local=self.directory/('voice-peer-'+uuid.uuid4().hex[:12]+'.sock')
         self.socket=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
         self.socket.bind(str(self.local));self.socket.settimeout(.25)
     def request(self,message):
@@ -55,8 +61,9 @@ class Peer:
         except (OSError,ValueError):
             # A late datagram belongs to this old request, never a future request.
             self.socket.close();self.local.unlink(missing_ok=True)
-            self.socket=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
-            self.socket.bind(str(self.local));self.socket.settimeout(.25)
+            # Rotate the pathname too: a delayed server still has the old
+            # address and must not deliver its reply to the replacement socket.
+            self._open()
             return {'ok':False,'error':'Service unavailable'}
     def close(self):self.socket.close();self.local.unlink(missing_ok=True)
 
@@ -367,13 +374,24 @@ class VoiceService:
         self.vocal_state.update(active=False,call=None,reason=reason)
         return True
 
-    def _vocal_body_reason(self,body,source):
+    def _vocal_body_reason(self,body,source,activity_id=None,event_id=None,call=None):
         settings=body.get('settings',{})
         if not isinstance(settings,dict):settings={}
         if (not body.get('ok') or body.get('visible') is not True or body.get('active') is not True):
             return 'Foreground body unavailable'
         if self.vocal_disabled or settings.get('vocal_enabled') is not True:return 'Experiment is off'
         if settings.get('open'):return 'Settings are open'
+        if source=='activity':
+            activity=body.get('independent') or {}
+            event=activity.get('event') or {}
+            current=(event.get('id')==event_id and event.get('call')==call and
+                     ACTIVITY_CALLS.get(event.get('kind'))==call)
+            # Compatible with the first firefly slice during rolling updates.
+            if not event:current=activity.get('phase')=='caught' and activity.get('outcome_id')==event_id and call=='playfulness'
+            if (settings.get('independent_enabled') is not True or body.get('touching') or body.get('visual_active') or
+                    activity.get('active') is not True or not current or
+                    not activity_id or activity.get('id')!=activity_id):
+                return 'Activity context expired or interrupted'
         if source in ('environment','arrival') and body.get('following_hand'):return 'Hand attention has priority'
         if source=='arrival':
             visual=body.get('passive_visual') or {}
@@ -391,8 +409,9 @@ class VoiceService:
     def vocal(self,message):
         now=time.monotonic();call=message.get('call');source=message.get('source')
         event=message.get('event_id');expires=message.get('expires_at')
-        if (call not in VOCAL_FILES or (source,call) not in (('petting','contentment'),('environment','curiosity'),
-                ('environment','surprise'),('arrival','recognition')) or
+        mapping=(source,call) in (('petting','contentment'),('environment','curiosity'),
+                ('environment','surprise'),('arrival','recognition')) or (source=='activity' and call in ACTIVITY_CALLS.values())
+        if (call not in VOCAL_FILES or not mapping or
                 not isinstance(event,str) or not 0<len(event)<=64 or type(expires) not in (int,float) or
                 not math.isfinite(expires) or expires>now+1):
             return {'ok':False,'error':'Invalid nonverbal call'}
@@ -410,12 +429,12 @@ class VoiceService:
             return drop('Episode cooldown')
         body=self.body.request('status')
         self.acoustic_body=body if body.get('ok') else None;self.acoustic_body_at=time.monotonic()
-        reason=self._vocal_body_reason(body,source)
+        reason=self._vocal_body_reason(body,source,message.get('activity_id'),event,call)
         if reason:return drop(reason)
         volume=body.get('settings',{}).get('vocal_volume',VOCAL_DEFAULT_VOLUME)
         if type(volume) not in (int,float) or not math.isfinite(volume):return drop('Invalid volume')
         volume=max(0.,min(VOCAL_MAX_VOLUME,volume))*(1. if source=='petting' else .5)
-        if call=='contentment':volume=min(VOCAL_MAX_VOLUME,volume*CONTENTMENT_GAIN)
+        if call=='contentment' and source=='petting':volume=min(VOCAL_MAX_VOLUME,volume*CONTENTMENT_GAIN)
         filename,semitones,variation=(SURPRISE_VARIANTS[self.surprise_index%len(SURPRISE_VARIANTS)]
                                      if call=='surprise' else (VOCAL_FILES[call],0.,1.))
         volume*=variation
@@ -438,7 +457,8 @@ class VoiceService:
                 '--property=media.role=multimedia']),
                 env=dict(os.environ,XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         except OSError:return drop('Audio playback unavailable')
-        self.vocal_call={'call':call,'source':source,'event_id':event,'variant':filename}
+        self.vocal_call={'call':call,'source':source,'event_id':event,'variant':filename,
+                         'activity_id':message.get('activity_id') if source=='activity' else None}
         self.vocal_deadline=started+duration+1
         self.vocal_last=started;self.vocal_last_source[source]=started
         if call=='surprise':self.surprise_index+=1
@@ -461,7 +481,7 @@ class VoiceService:
         body=self.acoustic_body
         if not isinstance(body,dict) or now-self.acoustic_body_at>.5:
             self._stop_vocal('Foreground status expired');return
-        reason=self._vocal_body_reason(body,self.vocal_call['source'])
+        reason=self._vocal_body_reason(body,self.vocal_call['source'],self.vocal_call.get('activity_id'),self.vocal_call['event_id'],self.vocal_call['call'])
         if reason:self._stop_vocal(reason);return
         if self.vocal_playback.poll() is not None:
             self.vocal_state['last_exit_code']=self.vocal_playback.returncode

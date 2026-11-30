@@ -32,6 +32,11 @@ The earlier Raspberry Pi implementation is no longer included.
   detection loss. Live capture and lifecycle checks are verified. The user has
   accepted face/hand responses and transitions into petting, thinking and talking;
   precise gaze calibration remains deferred.
+- Occasional local firefly catching, pebble tidying and ball play, with actual
+  object state, geometric actions and interruption/resumption. Independent play
+  defaults on with a remembered off switch. Contextual F calls accompany some
+  discoveries, misses, bounces and completions. No model or sensor access is
+  required; pacing and listening comfort remain under physical review.
 - Push-to-talk with local Vosk recognition and Piper/eSpeak synthesis, connected
   to a configurable OpenAI-compatible model server.
 - Explicit camera conversations: “What's this?” opens the rear camera; follow-up

@@ -45,7 +45,9 @@ API-key/authentication configuration.
 explicit `--config FILE` is supplied, and copies it into the assembled runtime as
 `config.json`. Runtime bundles therefore contain deployment settings even though
 the public source tree does not. The ordinary request timeout is configurable;
-vision requests have their own 25-second bound. There is no bundled LLM.
+vision requests have their own 25-second bound. There is no bundled LLM. An optional `"director": "none"` config setting disables
+cognitive direction for local-behavior trials; the default is `"llm"`. Firefly
+play remains available with the director disabled.
 
 Character name, timezone, quiet hours, and temperament are in
 [`personality.json`](../companion/personality.json). Environmental thresholds are
@@ -77,7 +79,7 @@ Vision's ARM64 OpenCV/NumPy wheels are extracted into `assets/vision/python`,
 separate from neural voice dependencies. YuNet face and MediaPipe palm ONNX
 models go into `assets/vision/models`; licenses and source provenance go into
 `assets/vision/provenance`. The assembler includes `vision.py`, the shared
-`visual_attention.py`, and `acoustic.py`; the supervisor starts the vision worker
+`visual_attention.py`, `acoustic.py`, and the local `independent.py` controller; the supervisor starts the vision worker
 independently. Optional sound awareness uses the existing voice service and
 PulseAudio recorder; it adds no downloaded recognition model.
 Models, extracted packages, and compiled clips do not belong in Git.
@@ -117,7 +119,8 @@ The supervisor's shared lock prevents multiple active Pip/Motor Lab sessions.
 
 Passive vision and sound awareness start disabled on a fresh profile. Touch the face to
 reveal the settings gear, open **Pip settings**, and choose **Passive vision**.
-The independent `passive_vision` and `passive_acoustic` preferences persist in
+Independent play defaults on; its `independent_enabled` toggle and the
+`passive_vision` and `passive_acoustic` preferences persist in
 `preferences.json` beside the haptics settings, not
 in the character's learned state. Runtime replacement preserves these settings.
 A green camera-awareness indicator remains visible while passive camera capture

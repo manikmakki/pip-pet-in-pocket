@@ -1,0 +1,40 @@
+{
+  "name": "independent-variety",
+  "engine": "independent",
+  "seed": 1,
+  "duration": 3600,
+  "checks": [
+    {
+      "label": "Firefly is selected",
+      "match": {
+        "kind": "started",
+        "activity": "firefly"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Tidying is selected",
+      "match": {
+        "kind": "started",
+        "activity": "pebbles"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Ball play is selected",
+      "match": {
+        "kind": "started",
+        "activity": "ball"
+      },
+      "at_least": 1
+    },
+    {
+      "label": "Global spacing keeps activity occasional",
+      "match": {
+        "kind": "started"
+      },
+      "at_least": 3,
+      "at_most": 30
+    }
+  ]
+}

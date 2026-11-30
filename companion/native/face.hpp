@@ -55,6 +55,9 @@ class Face {
     bool visualAttention(const std::string &name, float x, float y, float tilt, double now, double duration, bool hand=false);
     bool followingHand(double now) const;
     void clearVisual(double now);
+    bool activityAttention(const std::string &name, float x, float y, double now, double duration);
+    bool activityActive(double now) const;
+    void clearActivity(double now);
     void tilt(float angle, double now, double duration);
     std::vector<FaceEvent> takeEvents();
     Pose pose() const;
@@ -83,6 +86,9 @@ class Face {
     std::string visualExpression_ = "neutral";
     bool visualHand_ = false;
     bool ambientOffer_ = false;
+    double activityUntil_ = 0;
+    float activityX_ = 0, activityY_ = 0;
+    std::string activityExpression_ = "neutral";
     double tiltUntil_ = 0;
     float expressiveTilt_ = 0;
     std::vector<FaceEvent> events_;
@@ -92,12 +98,21 @@ class Face {
     float random(float lo, float hi);
 };
 
+struct ActivityVisual {
+    float x=0, y=-.8f, aimX=0, aimY=-.8f;
+    double phaseAge=0;
+    std::string phase;
+    std::string family="firefly";
+    std::vector<std::array<float,2>> objects{};
+};
+
 class Renderer {
   public:
     Renderer();
     void draw(const Pose &pose, float gazeX, float gazeY, double time,
               std::vector<uint32_t> &pixels, bool phoneStyle=false, float gloss=0) const;
     static void savePPM(const std::string &path, const std::vector<uint32_t> &pixels);
+    void drawActivity(const ActivityVisual &object, double time, std::vector<uint32_t> &pixels) const;
 
   private:
     std::array<float, 2048> glow_{};
