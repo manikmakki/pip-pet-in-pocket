@@ -369,3 +369,47 @@ still enabled at 0.35 and quiet hours remain suspended. The owner's observed
 object disappearance during petting/attention transitions is recorded and
 explicitly deferred. See the [layout record](adr/adr-2-implementation.md) for
 scope, test timing correction and retained rollback details.
+
+## ADR-2 firefly placement and object continuity — 30 November 2026
+
+The firefly is approximately twice its previous size in an upper-third painted
+layer. All objects now have visibility independent of gaze/expression ownership.
+Brief environmental/physical attention and petting pause visible play; valid
+pursuits resume with the same object state. Quiet, opt-out, backgrounding and
+expiry clear the scene. Visibility-only snapshots cannot commit outcomes or offer
+activity sounds, and still require fresh messages under a 350 ms native lease.
+
+Validation passed 21 suites / 286 Python tests plus JavaScript/native checks,
+17 deterministic scenarios, portable smoke and the ARM64 build. The final full
+isolated phone proof passed 53 feature checks, including natural startup,
+controlled touch and per-family reaction continuity, same-world resumption,
+Quiet clearing, stale/expired ownership and paused audio/action exclusion.
+Activity and reaction captures were visually inspected for all three styles.
+Short per-family samples stayed near 60 fps, with frame p95 between 16.988 and
+17.050 ms versus a 16.926 ms play-off baseline.
+
+The verified update is installed with protected state, preferences and
+configuration preserved; normal runtime readiness passed. Controlled native
+reaction offers are not physical microphone or touchscreen-latency measurements.
+Owner transition review and sustained resource/physical coexistence closeout
+remain open. See the [follow-up record](adr/adr-2-implementation.md) for scope,
+initial test failures/corrections and rollback evidence.
+
+## ADR-2 owner closeout — 4 December 2026
+
+The owner approved closing ADR-2 after ordinary use: Pip is not disruptive,
+vocalizations are contextually relevant, and responses to sound and vision work
+well. This accepts the installed three-activity milestone. Earlier pending
+owner-review statements above are historical and superseded by this acceptance.
+
+The latest test evidence remains 21 host suites / 286 Python tests, JavaScript/
+native checks, 17 deterministic scenarios, portable smoke, ARM64 compilation and
+53 isolated phone feature checks. This documentation-only closeout adds no new
+device measurements or runtime changes.
+
+Integrated physical camera/voice/touch/haptic regression coverage, the physical
+touch baseline comparison, sustained CPU/memory/power/thermal measurements and
+the intermittent native Qt shutdown investigation remain nonblocking follow-ups.
+Unperformed measurements retain unchecked status. See the
+[final closeout record](adr/adr-2-implementation.md#final-closeout--4-december-2026)
+for the acceptance decision and evidence boundaries.

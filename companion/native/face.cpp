@@ -499,7 +499,7 @@ Renderer::Renderer() {
 void Renderer::drawActivity(const ActivityVisual &o, double time, std::vector<uint32_t> &pixels) const {
     if(pixels.size()!=Width*Height)return;
     const bool lower=o.family=="pebbles"||o.family=="ball";
-    const int firstRow=lower?215:14, lastRow=lower?310:85;
+    const int firstRow=lower?215:0, lastRow=lower?310:119;
     const float x=240+o.x*175, y=156+o.y*120;
     const float aimX=240+o.aimX*175, aimY=156+o.aimY*120;
     const bool caught=o.phase=="caught", escaped=o.phase=="escaped"||o.phase=="settled";
@@ -545,12 +545,12 @@ void Renderer::drawActivity(const ActivityVisual &o, double time, std::vector<ui
     }else if(caught){
         for(int i=0;i<5;++i){float angle=i*6.2831853f/5;
             float radius=float(4+o.phaseAge*18),gain=float(std::max(0.,1-o.phaseAge));
-            dot(x+std::cos(angle)*radius,y+std::sin(angle)*radius,3,gain,230,245,130);}
+            dot(x+std::cos(angle)*radius,y+std::sin(angle)*radius,6,gain,230,245,130);}
     }else{
         float pulse=float(.78+.18*std::sin(time*7));
-        dot(x,y,12,pulse*fade*.45f,140,190,55);
-        dot(x,y,4.2f,fade,255,255,165);
-        dot(x,y,1.8f,fade,255,255,235);
+        dot(x,y,24,pulse*fade*.45f,140,190,55);
+        dot(x,y,8.4f,fade,255,255,165);
+        dot(x,y,3.6f,fade,255,255,235);
     }
 }
 void Renderer::draw(const Pose &p, float gazeX, float gazeY, double time,

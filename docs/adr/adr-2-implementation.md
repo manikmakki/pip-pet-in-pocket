@@ -1,5 +1,10 @@
 # ADR-2 implementation — independent object play
 
+**Current disposition:** Closed — implemented and owner-accepted on 4 December
+2026, with nonblocking technical follow-ups retained. See
+[final closeout](#final-closeout--4-december-2026). Dated implementation and review
+entries below preserve the evidence available at each stage.
+
 Date: 29 November 2026. Scope: Phase A assessment and Phase B firefly slice.
 The initial firefly slice was installed and accepted by the owner. The phase A/B
 record below is retained, followed by the three-activity continuation and the
@@ -375,3 +380,110 @@ for this review. Owner desk feedback can be brief: whether activity/sound is too
 frequent or repetitive, whether Pip rests comfortably when ignored, and whether
 physical interaction feels natural. Suggested observation durations in the ADR
 are guidance, not a requirement for continuous monitoring or a formal study.
+
+## Firefly and object continuity follow-up — 30 November 2026
+
+The owner requested the same readability treatment for the firefly: roughly twice
+the size and a position in the upper third of the full phone display. The core,
+halo and catch particles now have doubled radii. A separate 480×120 upper strip
+places the object independently of the centered face. The ball and pebbles retain
+their accepted lower-third layout. Firefly motion and geometric catch rules are
+unchanged.
+
+The owner also authorized addressing the previously deferred object disappearance,
+particularly during surprising-noise reactions. Its cause was shared lifetime:
+clearing activity expression/gaze also removed the rendered object. All three
+object styles now use painted layers separate from the face texture. Object
+visibility has its own renewable 350 ms lease; environmental poses, physical
+attention and petting can preempt gaze/expression without deleting that scene.
+
+The existing controller freezes object state during brief interruptions and sends
+fresh visibility-only snapshots. These cannot acknowledge a manipulation, carry
+a celebration/audio event, or take gaze ownership. When attention becomes
+available, play resumes with the same object identity and partial tidying state.
+Interruption age still expires after 20 seconds. Quiet, disable and backgrounding
+clear the scene, and deliberate conversation/settings/camera/search hide it.
+A stalled controller loses visibility within the native lease rather than leaving
+an indefinitely displayed object. Freshness, sequence and interaction revision
+checks remain in force for both active and paused snapshots.
+
+The phone proof now explicitly checks continuous visibility through controlled
+touch and reaction interruptions, same-world resumption, action/audio exclusion
+while paused, and expiry of a stalled paused owner. Native reaction offers are
+controlled injections using the shared expression path, not a physical acoustic
+localization or microphone-onset experiment. Owner review of real desk reactions
+and transition naturalness remains necessary.
+
+Host verification passed **21 suites / 286 Python tests**, JavaScript and
+sanitized native face/render checks, all **17 deterministic scenarios**, the
+portable runtime smoke check, and ARM64 compilation with warnings as errors.
+New controller regressions cover frozen visible objects during touch/visual
+attention, no action/audio acknowledgement during pause, deliberate-UI hiding,
+20-second interruption expiry, and touch handling through `ActivityRuntime`.
+
+An initial phone run caught a compatibility error when the new optional
+visibility field was absent from legacy clear messages. The native validator
+now uses `contains()` before reading that field; explicit Quiet and the existing
+clear protocol work without requiring a visibility field. The reaction test also
+retries declined ambient offers at subsequent controller ticks because the
+existing blink gate may legitimately reject one offer. Neither correction
+weakens attention arbitration or treats a declined reaction as an interruption.
+
+The final full isolated phone run (`--objects --restore-installed`) passed **53
+feature checks**, including ordinary model-free startup, continuous object
+visibility during controlled touch, same-world resumption, immediate Quiet
+clearing, and an accepted reaction followed by visible pause/resumption for each
+family. The pebble trial cleared three stones; ball play produced four accepted
+nudges and five real bounces. Paused snapshots carried no activity audio context,
+and a stalled paused owner lost its scene. All services exited 0 in this run;
+that observation does not resolve the previously documented intermittent Qt
+shutdown fault.
+
+Full-window activity and reaction PNGs were visually inspected. Short per-family
+windows including reaction/pause/resumption and two diagnostic captures measured
+**59.73 fps / 16.988 ms frame p95** for firefly, **59.85 fps / 17.050 ms** for
+pebbles, and **59.93 fps / 17.013 ms** for ball. The play-off baseline was
+**60.00 fps / 16.926 ms**. These are frame-swap samples, not sustained resource,
+physical touchscreen latency or real acoustic-response measurements.
+
+The tested four-file runtime patch is installed with matching hashes. Protected
+state was unchanged during the swap, normal foreground readiness was verified,
+and character learning/configuration/preferences were preserved. Voice remains
+enabled at **0.35** and the owner's quiet-hours suspension remains in place.
+The preceding runtime is `.previous`, with older backups retained separately.
+Evidence, including failed preliminary reports and final captures, remains under
+ignored `local-artifacts/evidence/adr2-object-layer/`. Real desk-reaction review
+and the broader ADR closeout measurements remain open.
+
+## Final closeout — 4 December 2026
+
+The owner explicitly requested closing ADR-2 after ordinary use, confirming that
+Pip is not disruptive, makes contextually relevant noises, and reacts well to
+sound and vision. Earlier feedback accepted the activity appearance as charming;
+the subsequent object-layer build addressed interruption continuity and passed
+53 isolated phone checks. The installed three-activity milestone is now accepted
+and ADR-2 is closed. Earlier pending owner-review statements in this record are
+historical and superseded by this decision.
+
+This is qualitative owner acceptance. No observation duration, event frequency,
+physical sensor latency or sustained resource result is inferred from it. The
+latest automated/device evidence remains the documented 21 host suites / 286
+Python tests, JavaScript/native checks, 17 replays, portable smoke, ARM64 build
+and 53 isolated phone checks. No new code, runtime setting, installation or test
+was needed for this documentation-only closeout.
+
+The following remain nonblocking engineering follow-ups, rather than completed
+measurements or requirements for more ADR-2 feature work:
+
+- Integrated physical camera/voice/touch/haptic regression coverage beyond the
+  existing controlled trials and owner observations.
+- Physical touch-responsiveness baseline comparison; the short rendering
+  frame-swap comparisons retain their original limits.
+- Sustained on-device CPU/memory/power/thermal measurements.
+- Investigation of the previously documented intermittent native Qt shutdown
+  fault, which is not considered fixed by clean exits in later isolated runs.
+
+The corresponding technical checkboxes remain unchecked in ADR-2. Owner
+acceptance closes the milestone with those follow-ups explicitly retained; it
+does not turn unperformed measurements into passing results. Android exploration
+remains tabled, and no new activity families are part of this closeout.

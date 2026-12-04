@@ -184,14 +184,21 @@ committed aim, geometric interaction, accepted outcomes and quiet settling. The 
 acknowledged native gaze; the firefly continues moving during the catch gesture.
 An outcome counts only after the native body accepts its current presentation.
 
-The phone receives bounded snapshots through `activity` IPC. A renewable lease
-of at most 350 ms owns low-priority expression/gaze and the object layer.
-The firefly stays above the eyes. Larger ball and pebble shapes occupy a separate
-480×95 painted strip in the lower third of the phone display, with downward gaze
-coordinates. The strip owns a copy of its pixels and follows the same lease.
-Native touch, physical visual attention, accepted environmental
-offers, settings, conversation, camera/search presentation, and backgrounding
-revoke that lease. Packets carry monotonic freshness, sequence and interaction
+The phone receives bounded snapshots through `activity` IPC. Low-priority
+expression/gaze and object visibility have separate renewable leases, each at
+most 350 ms. The enlarged firefly occupies a 480×120 painted strip in the upper
+third of the phone display. Ball and pebbles occupy a 480×95 strip in the lower
+third, with downward gaze coordinates. Both strips own copies of their pixels
+and are independent of the face texture.
+
+Native touch, physical visual attention and accepted environmental offers revoke
+activity expression/gaze immediately while retaining the visible world. The
+controller freezes play during brief interruptions and renews visibility with
+`active: false, visible: true` snapshots. These contain zero velocity and no
+outcome or sound event; `presented` acknowledges visibility separately from
+`accepted`, which alone may commit an action. Settings, conversation, camera/search
+presentation, backgrounding, disable and Quiet clear object visibility. Packets
+carry monotonic freshness, sequence and interaction
 revision checks. A stalled mind cannot leave an object or celebration displayed.
 Rendering extrapolates motion for at most 150 ms between snapshots. Touch and
 object hit testing remain unrelated; the human does not control the firefly.

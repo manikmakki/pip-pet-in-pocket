@@ -216,14 +216,19 @@ int main(int argc, char **argv) {
     assert(activity.activityAttention("curious",.5,-.8,17.2,.35));
     activity.gaze(0,0,17.3,1);
     assert(!activity.activityActive(17.3));
-    // Firefly drawing remains above the eyes; ball/pebbles use a lower strip.
+    // Larger firefly drawing fits its upper strip; ball/pebbles use the lower strip.
     renderer.draw(expression("neutral"),0,0,0,pixels,true);
     const auto clean=pixels;
     for(const auto& phase:{"discover","aim","miss","caught","escaped"}){
         auto frame=clean;
         renderer.drawActivity({.3f,-.8f,.3f,-.8f,.2,phase},1,frame);
         assert(frame!=clean);
-        for(int y=86;y<Height;++y)for(int x=0;x<Width;++x)assert(frame[y*Width+x]==clean[y*Width+x]);
+        size_t visible=0;
+        for(int y=0;y<Height;++y)for(int x=0;x<Width;++x){
+            if(y>=120)assert(frame[y*Width+x]==clean[y*Width+x]);
+            else visible+=frame[y*Width+x]!=clean[y*Width+x];
+        }
+        assert(visible>100);
     }
     for(const auto& family:{"pebbles","ball"})for(const auto& phase:{"discover","aim","cleared","tidied","nudged","settled"}){
         auto frame=clean;

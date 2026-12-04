@@ -272,11 +272,12 @@ class IndependentActivities:
         self.last_packet=None
         reason,terminate=self._blocked(body or {},quiet,session)
         if reason:
-            self.pause(now,reason,terminate);return {'active':False,'at':now}
+            self.pause(now,reason,terminate)
+            return self.paused_snapshot(now,body or {},session=session)
         if elapsed>1:self.pause(now,'Caller stalled')
         if self.suspended_at is not None:
             if now-self.suspended_at>self.MAX_SUSPEND:self._finish(now,'Interrupted activity expired')
-            elif now<self.resume_after:return {'active':False,'at':now}
+            elif now<self.resume_after:return self.paused_snapshot(now,body,session=session)
             else:
                 self.suspended_at=None;self.counts['resumed']+=1
                 self._note(now,'resumed',id=self.world['id'],activity=self.world['family']);elapsed=0
@@ -289,18 +290,42 @@ class IndependentActivities:
         self._target()
         self._progress(now)
         if self.world is None:return {'active':False,'at':now}
+        packet=self._snapshot(now,body)
+        self.last_packet=packet
+        return copy.deepcopy(packet)
+
+    def paused_snapshot(self, now, body, *, session=False):
+        """Renew only the visible world during a brief foreground interruption.
+
+        No gaze, action acknowledgement or audio event accompanies this snapshot.
+        Missing status and deliberate UI still let the native short lease expire.
+        """
+        self.last_packet=None
+        if self.suspended_at is not None and now-self.suspended_at>self.MAX_SUSPEND:
+            self._finish(now,'Interrupted activity expired')
+        hidden=(session or body.get('ok') is not True or body.get('active') is not True or
+                body.get('visible') is not True or
+                (body.get('settings') or {}).get('independent_enabled') is not True or
+                (body.get('settings') or {}).get('open') or (body.get('camera') or {}).get('open') or
+                (body.get('presentation') or {}).get('mode','face')!='face' or
+                body.get('voice_state','idle') not in ('idle','disabled'))
+        if self.world is None or hidden:return {'active':False,'at':now}
+        return self._snapshot(now,body,paused=True)
+
+    def _snapshot(self, now, body, paused=False):
         w=self.world
         target=self._target()
         gaze=w['aim'] if w['phase'] in ('aim','miss','cleared','nudged') and w['aim'] else target
         if w['phase'] in self.EXPRESSIVE_SECONDS:gaze=[0.,-.15]
         self.sequence+=1
-        packet=dict(active=True,at=now,id=w['id'],seq=self.sequence,family=w['family'],
-            interaction_revision=body.get('interaction_revision',-1),phase=w['phase'],phase_age=w['phase_age'],
-            position=target,velocity=[w['vx'],w['vy']],gaze=gaze,aim=w['aim'] or target,
-            outcome_id=w['outcome_id'],event=copy.deepcopy(w['event']),
+        packet=dict(active=not paused,visible=True,at=now,id=w['id'],seq=self.sequence,family=w['family'],
+            interaction_revision=body.get('interaction_revision',-1),
+            phase=('track' if w['family']=='firefly' else 'observe') if paused else w['phase'],
+            phase_age=0. if paused else w['phase_age'],
+            position=target,velocity=[0.,0.] if paused else [w['vx'],w['vy']],gaze=gaze,aim=w['aim'] or target,
+            outcome_id='' if paused else w['outcome_id'],event=None if paused else copy.deepcopy(w['event']),
             objects=[dict(id=p['id'],position=[p['x'],p['y']]) for p in w.get('pebbles',[]) if not p['cleared']])
-        self.last_packet=packet
-        return copy.deepcopy(packet)
+        return packet
 
     def presented(self, reply, now):
         packet=self.last_packet

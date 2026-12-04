@@ -187,13 +187,16 @@ public:
     std::function<void(const FaceEvent&)> notify;
     std::function<void(bool)> purr;
     std::function<void(double)> vocalPet;
-    std::function<void(const QImage&,bool)> presentObjects;
+    std::function<void(const QImage&,bool,bool)> presentObjects;
     double glossUntil=0;bool petting=false;
     ActivityVisual activity;
     QString activityId,activityOutcome;
     QJsonObject activityEvent;
     double activityAt=0,activityVx=0,activityVy=0;
     double activitySequence=0;
+    double objectUntil=0,objectMotionAge=0;
+    bool objectPaused=false;
+    bool objectsVisible(double now) const {return now<objectUntil;}
     explicit FaceItem(QQuickItem* parent):QQuickPaintedItem(parent) {
         setWidth(Width); setHeight(Height); setTransformOrigin(QQuickItem::TopLeft);
         setTextureSize(QSize(Width,Height)); setOpaquePainting(true); setFillColor(Qt::black);
@@ -210,19 +213,22 @@ public:
         float gloss=float(clamp((glossUntil-start)/.25,0,1));
         if(gloss>0&&!face.touching)for(auto& eye:pose.eyes){eye.width*=1+.08f*gloss;eye.height*=1+.12f*gloss;}
         renderer.draw(pose,face.gazeX,face.gazeY,start,pixels,true,gloss);
-        bool lower=false;
-        if(face.activityActive(start)){
-            auto object=activity;double dt=std::clamp(start-activityAt,0.,.15);
+        bool lower=false,visible=objectsVisible(start);
+        if(visible){
+            if(face.activityActive(start)&&!objectPaused)objectMotionAge=std::clamp(start-activityAt,0.,.15);
+            auto object=activity;double dt=objectMotionAge;
             lower=object.family=="pebbles"||object.family=="ball";
             object.x=clamp(object.x+activityVx*dt,-.87,.87);
             object.y=lower?clamp(object.y+activityVy*dt,.68,.96):clamp(object.y+activityVy*dt,-.96,-.68);
             object.phaseAge+=dt;
-            if(lower){
-                objectPixels.assign(Width*Height,0x00030508);
-                renderer.drawActivity(object,start,objectPixels);
-            }else renderer.drawActivity(object,start,pixels);
+            if((objectPaused||!face.activityActive(start))&&
+               (object.phase=="aim"||object.phase=="miss"||object.phase=="cleared"||object.phase=="nudged")){
+                object.phase=lower?"observe":"track";object.phaseAge=0;
+            }
+            objectPixels.assign(Width*Height,0x00030508);
+            renderer.drawActivity(object,start,objectPixels);
         }
-        if(presentObjects)presentObjects(lower?QImage(reinterpret_cast<const uchar*>(objectPixels.data()),Width,Height,Width*4,QImage::Format_RGB32):QImage(),lower);
+        if(presentObjects)presentObjects(visible?QImage(reinterpret_cast<const uchar*>(objectPixels.data()),Width,Height,Width*4,QImage::Format_RGB32):QImage(),visible,lower);
         image=QImage(reinterpret_cast<const uchar*>(pixels.data()),Width,Height,Width*4,QImage::Format_RGB32);
         { QMutexLocker lock(&metrics.mutex); sample(metrics.render,(mono()-start)*1000); }
         metrics.framePrepared(face.followingHand(start));
@@ -249,16 +255,16 @@ private:
 
 class ActivityStrip : public QQuickPaintedItem {
     QImage image;
+    const int top,stripHeight;
 public:
-    static constexpr int Top=215, StripHeight=95;
-    explicit ActivityStrip(QQuickItem* parent):QQuickPaintedItem(parent){
-        setWidth(Width);setHeight(StripHeight);setTransformOrigin(QQuickItem::TopLeft);
-        setTextureSize(QSize(Width,StripHeight));
+    ActivityStrip(int firstRow,int rows,QQuickItem* parent):QQuickPaintedItem(parent),top(firstRow),stripHeight(rows){
+        setWidth(Width);setHeight(rows);setTransformOrigin(QQuickItem::TopLeft);
+        setTextureSize(QSize(Width,rows));
         setOpaquePainting(true);setFillColor(QColor(3,5,8));setVisible(false);
     }
     void present(const QImage& frame,bool active){
         setVisible(active);
-        if(active){image=frame.copy(0,Top,Width,StripHeight);update();}
+        if(active){image=frame.copy(0,top,Width,stripHeight);update();}
         else image=QImage();
     }
     void paint(QPainter* painter) override {painter->drawImage(QPoint(0,0),image);}
@@ -319,7 +325,7 @@ public:
 
 class PhoneWindow : public QQuickWindow {
 public:
-    FaceItem* item;ActivityStrip* objects;VoiceHud* hud;ThoughtBubble* bubble;SettingsPanel* settings;
+    FaceItem* item;ActivityStrip* objects;ActivityStrip* upperObjects;VoiceHud* hud;ThoughtBubble* bubble;SettingsPanel* settings;
     QJsonObject detector, visual, acoustic;double detectorAt=0,lastVisualAt=-1,acousticAt=0,lastAcousticEvent=-10;
     quint64 interactionRevision=0;double interactionAt=0;
     bool voiceEnabled=false,voiceContact=false,cameraMode=false,cameraButton=false;
@@ -332,9 +338,13 @@ public:
     explicit PhoneWindow(QString preferences) {
         setTitle("Pip");setColor(QColor(3,5,8));
         item=new FaceItem(contentItem());item->setZ(2);
-        objects=new ActivityStrip(contentItem());objects->setZ(2);
-        QPointer<ActivityStrip> objectGuard(objects);
-        item->presentObjects=[objectGuard](const QImage& frame,bool active){if(objectGuard)objectGuard->present(frame,active);};
+        objects=new ActivityStrip(215,95,contentItem());objects->setZ(2.5);
+        upperObjects=new ActivityStrip(0,120,contentItem());upperObjects->setZ(2.5);
+        QPointer<ActivityStrip> objectGuard(objects),upperGuard(upperObjects);
+        item->presentObjects=[objectGuard,upperGuard](const QImage& frame,bool visible,bool lower){
+            if(objectGuard)objectGuard->present(frame,visible&&lower);
+            if(upperGuard)upperGuard->present(frame,visible&&!lower);
+        };
         hud=new VoiceHud(contentItem());hud->setZ(3);
         bubble=new ThoughtBubble(contentItem());bubble->setZ(4);
         settings=new SettingsPanel(preferences,contentItem());
@@ -357,7 +367,10 @@ public:
         double scale=std::min(width()/double(Width),height()/double(Height+reserved));
         item->setScale(scale);item->setX((width()-Width*scale)/2);item->setY((height()-reserved*scale-Height*scale)/2);
         objects->setScale(scale);objects->setX((width()-Width*scale)/2);
-        objects->setY(std::min(height()*.71-45*scale,height()-(reserved+ActivityStrip::StripHeight+12)*scale));
+        objects->setY(std::min(height()*.71-45*scale,height()-(reserved+95+12)*scale));
+        upperObjects->setScale(scale);upperObjects->setX((width()-Width*scale)/2);
+        upperObjects->setY(std::max(12*scale,height()*.27-60*scale));
+        if(settings->isOpen()||cameraMode||!searchTurn.isEmpty())item->objectUntil=0;
         if(!searchTurn.isEmpty())item->setY(height()*.76-Height*scale*.49);
         if(settings->isOpen())item->setY(height()*.74-Height*scale*.5);
         if(cameraMode){double small=width()/double(Width)*.34;item->setScale(small);item->setX(16);item->setY(height()-reserved*scale-Height*small-12);}
@@ -419,18 +432,24 @@ public:
         lastPoint=point;QPointF local=item->mapFromScene(point);
         item->touch(down,clamp(local.x(),0,Width-1),clamp(local.y(),0,Height-1),true);
     }
-    void interact(){++interactionRevision;interactionAt=mono();item->face.clearVisual(interactionAt);item->face.clearActivity(interactionAt);item->metrics.cancelVisual();}
+    void interact(bool clearObjects=true){++interactionRevision;interactionAt=mono();item->face.clearVisual(interactionAt);item->face.clearActivity(interactionAt);item->metrics.cancelVisual();if(clearObjects)item->objectUntil=0;}
     QJsonObject activityState() const {
         return {{"active",item->face.activityActive(mono())},{"id",item->activityId},
+            {"visible",item->objectsVisible(mono())},{"paused",item->objectPaused||!item->face.activityActive(mono())},
             {"phase",QString::fromStdString(item->activity.phase)},{"outcome_id",item->activityOutcome},
-            {"family",QString::fromStdString(item->activity.family)},{"event",item->activityEvent},
+            {"family",QString::fromStdString(item->activity.family)},{"event",item->face.activityActive(mono())&&!item->objectPaused?item->activityEvent:QJsonObject()},
             {"at",item->activityAt},{"seq",item->activitySequence}};
     }
     QJsonObject activityOffer(QJsonObject value){
         double t=mono(),at=value["at"].toDouble(-1);
         if(!value["active"].isBool()||!std::isfinite(at)||at<t-.25||at>t+.1||at<item->activityAt)
             throw std::runtime_error("Stale or invalid activity presentation");
-        if(!value["active"].toBool()){item->face.clearActivity(t);item->activityAt=at;return {{"ok",true},{"accepted",false}};}
+        if(value.contains("visible")&&!value["visible"].isBool())throw std::runtime_error("Invalid object visibility");
+        bool paused=!value["active"].toBool();
+        if(paused&&!value["visible"].toBool()){
+            item->face.clearActivity(t);item->objectUntil=0;item->activityAt=at;
+            return {{"ok",true},{"accepted",false},{"presented",false}};
+        }
         auto id=value["id"].toString(),phase=value["phase"].toString(),outcome=value["outcome_id"].toString();
         auto family=value["family"].toString("firefly");
         double seq=value["seq"].toDouble(-1),age=value["phase_age"].toDouble(-1);
@@ -467,12 +486,17 @@ public:
             (id!=item->activityId||seq>item->activitySequence);
         bool allowed=settings->independentEnabled()&&!settings->isOpen()&&isActive()&&isExposed()&&!cameraMode&&
             searchTurn.isEmpty()&&t>=transitionUntil&&(!voiceEnabled||hud->state=="idle"||hud->state=="disabled");
-        bool accepted=false;
+        bool accepted=false,presented=false;
         if(current&&allowed){
             auto expression=phase=="caught"?"happy":phase=="tidied"?"content":phase=="aim"?"focused":
                 (phase=="escaped"||phase=="settled")?"content":"curious";
-            accepted=item->face.activityAttention(expression,gaze[0].toDouble(),gaze[1].toDouble(),t,.35-(t-at));
-            if(accepted){
+            if(!paused)accepted=item->face.activityAttention(expression,gaze[0].toDouble(),gaze[1].toDouble(),t,.35-(t-at));
+            // A paused snapshot may renew an existing world, never start one or
+            // acknowledge an action/celebration while physical attention owns Pip.
+            presented=accepted||(paused&&id==item->activityId&&event.isEmpty()&&outcome.isEmpty()&&
+                (phase=="track"||phase=="observe")&&velocity[0].toDouble()==0&&velocity[1].toDouble()==0);
+            if(presented){
+                if(paused)item->face.clearActivity(t);
                 item->activity={float(position[0].toDouble()),float(position[1].toDouble()),
                     float(aim[0].toDouble()),float(aim[1].toDouble()),age,phase.toStdString(),family.toStdString(),pebbles};
                 bool settled=phase=="caught"||phase=="tidied"||phase=="settled"||phase=="escaped";
@@ -481,10 +505,11 @@ public:
                 if(!outcome.isEmpty()&&outcome!=item->activityOutcome&&(phase=="caught"||phase=="miss"||phase=="cleared"||phase=="nudged"))item->face.blink(t);
                 item->activityId=id;item->activityOutcome=outcome;item->activityAt=at;item->activitySequence=seq;
                 item->activityEvent=event;
+                item->objectUntil=std::min(at,t)+.35;item->objectPaused=paused;item->objectMotionAge=0;
             }
         }
-        return {{"ok",true},{"accepted",accepted},{"id",id},{"seq",seq},
-            {"reason",accepted?"accepted":!current?"obsolete interaction or sequence":!allowed?"foreground or presentation unavailable":"higher priority face pose"},
+        return {{"ok",true},{"accepted",accepted},{"presented",presented},{"id",id},{"seq",seq},
+            {"reason",accepted?"accepted":presented?"world paused":!current?"obsolete interaction or sequence":!allowed?"foreground or presentation unavailable":"higher priority face pose"},
             {"gaze",QJsonArray{item->face.gazeX,item->face.gazeY}}};
     }
 protected:
@@ -502,7 +527,7 @@ protected:
                 if(point.id()!=touchId)continue;
                 bool down=point.state()!=Qt::TouchPointReleased;
                 if(point.state()==Qt::TouchPointPressed){
-                    interact();
+                    interact(false);
                     bool wasOpen=settings->isOpen();
                     if(settings->press(point.pos())){cameraButton=true;item->face.clearVisual(mono());}
                     if(wasOpen!=settings->isOpen())animateLayout(250);
@@ -906,7 +931,7 @@ int main(int argc,char** argv) {
                         const QStringList allowed={"searching","reading","opening","looking","paused","starting","idle","listening","transcribing","thinking","speaking","error","disabled"};
                         if(!allowed.contains(state)||message.size()>80)throw std::runtime_error("Invalid voice state");
                         bool changed=window.hud->state!=state;
-                        if(state!="idle"&&state!="disabled")window.item->face.clearActivity(t);
+                        if(state!="idle"&&state!="disabled"){window.item->face.clearActivity(t);window.item->objectUntil=0;}
                         window.hud->ambient=value["ambient"].toBool(false);
                         window.hud->setState(state,message);
                         if(changed&&(state=="listening"||state=="thinking"||state=="speaking"||state=="opening"||state=="looking"||state=="searching"||state=="reading")) {

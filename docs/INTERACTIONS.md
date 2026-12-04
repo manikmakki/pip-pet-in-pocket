@@ -217,8 +217,9 @@ motor's carrier frequency. Faster settings exhibit service jitter. See
 
 ## Independent object play
 
-Pip occasionally catches a firefly above its eyes, clears a few pebbles, or nudges
-and follows a ball. The ball and pebbles sit beneath the eyes in the lower third
+Pip occasionally catches a firefly in the upper third of the screen, clears a few
+pebbles, or nudges and follows a ball. The ball and pebbles sit beneath the eyes
+in the lower third
 of the screen, with larger shapes to make them easier to distinguish. Pip looks
 down toward them. A contracting focus ring marks an attempted action.
 The firefly can escape the committed aim, pebbles disappear only after accepted
@@ -240,7 +241,11 @@ required. Existing petting, gestures and deliberate conversations take priority.
 The initial delay is 25–55 seconds, followed by short bouts separated by 90–180
 seconds of quiet. A family cooldown and recent history encourage rotation.
 A short interruption may resume the same object state, including partially
-cleared pebbles; an expired pursuit disappears without invented completion.
+cleared pebbles. During brief sound reactions, physical attention or petting,
+objects remain visible in their own layer while play pauses. Pip can return to
+the same pursuit afterward. Quiet, disabling play, backgrounding and expired
+interruptions clear the objects; deliberate conversation, settings and camera/
+search views hide them. An expired pursuit disappears without invented completion.
 For a diagnostic summary, send `{"command":"independent"}` to mind through the
 existing runtime inspection tool. This is a bounded virtual-activity trace and
 does not represent observations of insects in the room.

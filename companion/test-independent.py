@@ -94,6 +94,51 @@ class IndependentTests(unittest.TestCase):
             play.tick(3600,body,quiet=quiet)
             self.assertEqual(play.counts['starts'],1)
 
+    def test_interrupted_world_stays_visible_without_actions_or_audio(self):
+        for family in IndependentActivities.FAMILIES:
+            for blocker in ('touching','visual_active'):
+                with self.subTest(family=family,blocker=blocker):
+                    play=IndependentActivities(4,0,families=[family]);play.next_start=0
+                    first=play.tick(0,BODY);ack(play,first,0)
+                    before=copy.deepcopy(play.world);counts=dict(play.counts)
+                    for i in range(1,31):
+                        packet=play.tick(i/10,dict(BODY,**{blocker:True}))
+                        self.assertFalse(packet['active']);self.assertTrue(packet['visible'])
+                        self.assertEqual(packet['id'],first['id'])
+                        self.assertEqual(packet['position'],first['position'])
+                        self.assertEqual(packet['velocity'],[0,0])
+                        self.assertIsNone(packet['event']);self.assertFalse(packet['outcome_id'])
+                        self.assertIsNone(ack(play,packet,i/10))
+                    for key in ('age','phase_age','x','y','vx','vy'):
+                        self.assertEqual(play.world[key],before[key])
+                    for key in ('attempts','catches','misses','cleared','nudges','bounces'):
+                        if key in counts:self.assertEqual(play.counts[key],counts[key])
+                    resumed=play.tick(3.1,BODY)
+                    self.assertTrue(resumed['active']);self.assertEqual(resumed['id'],first['id'])
+                    self.assertEqual(play.world['age'],before['age'])
+
+    def test_paused_visibility_expires_and_yields_to_deliberate_ui(self):
+        for fields,session in ((dict(touching=True),False),(dict(visual_active=True),False),
+                (dict(settings=dict(independent_enabled=True,open=True)),False),
+                (dict(voice_state='listening'),False),(dict(presentation={'mode':'search'}),False),
+                (dict(camera={'open':True}),False),({},True)):
+            play=IndependentActivities(4,0,families=['ball']);play.next_start=0
+            ack(play,play.tick(0,BODY),0)
+            packet=play.tick(.1,dict(BODY,**fields),session=session)
+            visible=bool(fields.get('touching') or fields.get('visual_active'))
+            self.assertEqual(bool(packet.get('visible')),visible)
+            packet=play.tick(20.2,dict(BODY,**fields),session=session)
+            self.assertFalse(packet.get('visible'));self.assertIsNone(play.world)
+
+    def test_runtime_touch_pauses_visible_world_without_becoming_a_conversation(self):
+        runtime=ActivityRuntime(None,0,local_seed=4,local_now=0,local_families=['ball'])
+        self.addCleanup(runtime.close);runtime.independent.next_start=0
+        first=runtime.local_step(0,BODY);ack(runtime.independent,first,0)
+        runtime.touching=True
+        packet=runtime.local_step(.1,BODY)
+        self.assertTrue(packet['visible']);self.assertFalse(packet['active'])
+        self.assertEqual(packet['id'],first['id'])
+
     def test_missing_body_status_suspends_without_inventing_an_opt_out(self):
         play=IndependentActivities(1,0)
         for i in range(311):

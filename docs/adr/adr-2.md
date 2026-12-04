@@ -2,7 +2,10 @@
 
 **Project:** Pip — Pet in Pocket  
 **Date:** 2026-11-29  
-**Status:** Implemented and installed; owner accepts activity appearance and contextual voice; final coexistence and technical validation pending (2026-11-30)  
+**Status:** Closed — implemented and owner-accepted (2026-12-04); technical follow-ups retained
+
+**Closeout:** [Owner acceptance and follow-up disposition](#175-final-closeout--4-december-2026)
+
 **Implementation agent:** Codex GPT-6.1 Sol  
 **Implementation record:** [Independent object play](adr-2-implementation.md)  
 **Repository:** https://github.com/manikmakki/pip-pet-in-pocket  
@@ -849,7 +852,7 @@ Each phase must preserve a functioning companion.
 - [x] Pip naturally alternates between activity and quiet behavior.
 - [x] Activities do not require camera or microphone availability.
 - [x] Activities function with the model endpoint unreachable.
-- [ ] Physical observations can redirect attention.
+- [x] Physical observations can redirect attention.
 - [x] Existing touch interactions interrupt virtual pursuits appropriately.
 - [x] Valid interrupted pursuits may resume.
 - [x] Expired pursuits terminate without fabricated accomplishments.
@@ -858,15 +861,20 @@ Each phase must preserve a functioning companion.
 
 ### 17.2 Behavioral acceptance
 
-- [ ] Pip appears to be occupied rather than merely playing idle animations.
+- [x] Pip appears to be occupied rather than merely playing idle animations.
 - [x] Vocalizations possess observable behavioral context.
-- [ ] Repeated activities exhibit meaningful variation.
-- [ ] Repetition controls prevent excessive consecutive pursuits.
-- [ ] Celebratory behavior remains proportional and brief.
-- [ ] Pip spends substantial time quietly coexisting or resting.
-- [ ] Pip does not require human acknowledgment of its accomplishments.
-- [ ] Pip does not increase attention demands when ignored.
-- [ ] Transitions between virtual and physical attention appear coherent.
+- [x] Repeated activities exhibit meaningful variation.
+- [x] Repetition controls prevent excessive consecutive pursuits.
+- [x] Celebratory behavior remains proportional and brief.
+- [x] Pip spends substantial time quietly coexisting or resting.
+- [x] Pip does not require human acknowledgment of its accomplishments.
+- [x] Pip does not increase attention demands when ignored.
+- [x] Transitions between virtual and physical attention appear coherent.
+
+Behavioral acceptance reflects the owner's acceptance of the installed milestone
+in ordinary use, supported by the documented replay and controlled phone checks.
+It is a qualitative acceptance decision, not a quantitative frequency or
+long-term behavioral study.
 
 ### 17.3 Technical acceptance
 
@@ -897,12 +905,45 @@ work is ordinary pacing/repetition/rest and ignored-companion review; integrated
 physical-attention and camera/voice/touch/haptic regression checks; and sustained
 resource/power/thermal measurements plus the remaining touch-baseline comparison.
 Existing short frame-pacing samples do not establish those broader measurements.
-Petting/attention transition polish, including momentary object disappearance,
-remains explicitly deferred by the owner and unresolved; its acceptance criterion
-must not be marked complete on the strength of the layout change.
+The owner subsequently requested an enlarged upper-third firefly and a fix for
+momentary object disappearance during sound reactions and physical attention.
+That object-layer follow-up separates visible objects from gaze/expression
+ownership and keeps brief interruptions resumable. Controlled regression evidence
+is recorded in the implementation record; owner confirmation of transition
+naturalness remains pending, so the behavioral transition criterion stays open.
 
 See the [implementation closeout record](adr-2-implementation.md#closeout-review--30-november-2026)
 for evidence boundaries and the current review scope.
+
+### 17.5 Final closeout — 4 December 2026
+
+The owner explicitly approved closing ADR-2 after ordinary desk use, reporting
+that Pip is not disruptive, makes contextually relevant noises, and responds well
+to both sound and vision. Together with the earlier approval of activity
+appearance and the verified object-continuity fix, this accepts the installed
+three-activity milestone and closes ADR-2. The 30 November review above is
+retained as history; its pending owner-review disposition is superseded here.
+
+The last implementation evidence remains 21 host suites / 286 Python tests,
+JavaScript/native checks, 17 deterministic scenarios, portable smoke, ARM64
+compilation, and 53 isolated phone feature checks. No new test, device change,
+or controlled measurement was performed for this closeout.
+
+The three unchecked technical criteria in §17.3 are retained as nonblocking
+engineering follow-ups under this owner-approved closeout:
+
+- Complete the integrated physical camera/voice/touch/haptic regression pass.
+- Complete the physical touch-responsiveness baseline comparison; existing
+  rendering comparisons establish only their documented short frame-swap scope.
+- Measure sustained power, CPU, memory and thermal behavior on-device.
+
+The previously documented intermittent native Qt shutdown fault also remains a
+platform cleanup follow-up. These items are not represented as passed, and the
+owner's comfort report does not substitute for their measurements. No additional
+activity families or Android-port work are required by this closeout.
+
+The [final implementation record](adr-2-implementation.md#final-closeout--4-december-2026)
+preserves this acceptance and the evidence boundaries.
 
 ## 18. Evaluation methodology
 

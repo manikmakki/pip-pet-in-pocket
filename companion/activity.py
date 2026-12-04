@@ -660,8 +660,9 @@ class ActivityRuntime:
         """Progress local play independently of the director's availability."""
         if self.independent is None or self._closed:
             return {'active':False,'at':mono}
+        if self.touching:body=dict(body,touching=True)
         return self.independent.tick(mono,body,quiet=quiet,
-                                     session=bool(self.session or self._conversation or self.touching))
+                                     session=bool(self.session or self._conversation))
 
     def context(self, now):
         baseline = None

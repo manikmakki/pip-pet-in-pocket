@@ -158,10 +158,13 @@ def run(args):
 
     def cancel_play(reason, terminate=False):
         nonlocal local_presenting
-        attention.independent.pause(time.monotonic(), reason, terminate)
-        if local_presenting:
-            body.request('activity '+json.dumps({'active':False,'at':time.monotonic()}))
-            local_presenting=False
+        mono=time.monotonic()
+        attention.independent.pause(mono, reason, terminate)
+        if local_presenting or terminate:
+            packet=({'active':False,'at':mono} if terminate or reason=='Deliberate session' else
+                    attention.independent.paused_snapshot(mono,body_state or {}))
+            result=body.request('activity '+json.dumps(packet))
+            local_presenting=bool(result and result.get('presented'))
 
     def command(message):
         nonlocal running
@@ -350,13 +353,13 @@ def run(args):
             # One authoritative local simulation. Presentation acknowledgement
             # commits outcomes; this path never wakes the cognitive director.
             packet=attention.local_step(mono,body_state or {},quiet=quiet)
-            if packet['active']:
+            if packet['active'] or packet.get('visible'):
                 result=body.request('activity '+json.dumps(packet))
                 vocal=attention.independent.presented(result,time.monotonic())
-                local_presenting=bool(result and result.get('accepted'))
+                local_presenting=bool(result and (result.get('presented') or result.get('accepted')))
                 if vocal:
                     ambient_voice.request(json.dumps(dict(vocal,command='vocal')))
-                if not local_presenting:next_body=0
+                if not local_presenting or (packet['active'] and not result.get('accepted')):next_body=0
             elif local_presenting:
                 body.request('activity '+json.dumps(packet));local_presenting=False
             activity_state = attention.context(now) if attention else None

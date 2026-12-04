@@ -137,6 +137,7 @@ def main():
             settings(independent_enabled=True)
             wait(lambda:body()['independent']['active'],65)
             natural=body();initial=mind()
+            time.sleep(.08)  # Let the first accepted scene reach the Qt render thread.
             capture=request('face','capture')
             args.output.with_suffix('.firefly.png').write_bytes(Path(capture['path']).read_bytes())
             check('natural_play_without_director',initial['counts']['starts']>=1 and natural['activity_active'] and
@@ -146,12 +147,21 @@ def main():
             # This controlled touch is explicitly nonphysical and cannot train Pip.
             previous_id=natural['independent']['id']
             request('face','touch down 240 160')
-            check('native_touch_preempts_immediately',not body()['activity_active'])
+            check('native_touch_preempts_immediately',not body()['activity_active'] and body()['independent']['visible'])
+            until=time.monotonic()+1
+            while time.monotonic()<until:
+                value=body()
+                if not value['independent']['visible']:raise AssertionError('Object disappeared during touch')
+                time.sleep(.06)
+            check('touch_keeps_world_visible',body()['independent']['visible'])
             request('face','touch up 240 160')
             resumed=wait(lambda:body() if body()['activity_active'] else None,12)
             check('valid_activity_resumes',resumed['independent']['id']==previous_id and mind()['counts']['resumed']>=1)
             request('mind',{'command':'quiet','minutes':1})
-            check('quiet_clears_play_immediately',not body()['activity_active'] and mind()['activity'] is None)
+            after_quiet=body();after_world=mind()
+            report['quiet_boundary']={'activity_active':after_quiet['activity_active'],
+                'independent':after_quiet['independent'],'world':after_world}
+            check('quiet_clears_play_immediately',not after_quiet['activity_active'] and not after_quiet['independent']['visible'] and after_world['activity'] is None)
             time.sleep(1)
             check('quiet_does_not_restart',not body()['activity_active'] and mind()['activity'] is None)
         else:request('mind',{'command':'quiet','minutes':1})
@@ -177,8 +187,16 @@ def main():
         report['activity_resources']=resource_delta(sample)
         active=report['activity_metrics'];baseline=report['baseline_metrics']
         check('frame_pacing_within_tolerance',active['fps']>=57 and active['frame_ms_p95']<=baseline['frame_ms_p95']+2)
+        paused=offer(active=False,visible=True,velocity=[0,0])
+        check('paused_world_has_no_attention',paused['presented'] and not paused['accepted'] and
+              body()['independent']['visible'] and not body()['activity_active'] and not body()['independent']['event'])
+        invalid=offer('caught',active=False,visible=True,velocity=[0,0],outcome='invalid-paused-outcome')
+        check('paused_world_cannot_commit_outcome',not invalid.get('presented') and not invalid['accepted'])
+        time.sleep(.45)
+        check('paused_owner_lease_expires',not body()['independent']['visible'])
+        check('active_owner_can_resume',offer()['accepted'])
         request('face','settings '+json.dumps({'operation':'open'}))
-        check('settings_revoke_play',not body()['activity_active'] and not offer()['accepted'])
+        check('settings_revoke_play',not body()['activity_active'] and not body()['independent']['visible'] and not offer()['accepted'])
         capture=request('face','capture')
         screenshot=args.output.with_suffix('.settings.png');screenshot.write_bytes(Path(capture['path']).read_bytes())
         request('face','settings '+json.dumps({'operation':'close'}));time.sleep(.4)
@@ -187,9 +205,9 @@ def main():
         check('new_revision_can_resume',offer()['accepted'])
         check('stale_packet_rejected',not offer(at=time.monotonic()-2).get('ok'))
         time.sleep(.45)
-        check('stalled_owner_expires',not body()['activity_active'])
+        check('stalled_owner_expires',not body()['activity_active'] and not body()['independent']['visible'])
         request('face','voice_state '+json.dumps({'state':'thinking','message':'Isolated proof'}))
-        check('deliberate_voice_owns_face',not body()['activity_active'] and not offer()['accepted'])
+        check('deliberate_voice_owns_face',not body()['activity_active'] and not body()['independent']['visible'] and not offer()['accepted'])
         request('face','voice_state '+json.dumps({'state':'idle','message':''}));request('face','idle');time.sleep(.3)
         revision=body()['interaction_revision']
         request('mind',{'command':'resume'});wait(lambda:not voice()['vocal']['quiet'])
@@ -213,7 +231,7 @@ def main():
         # The compositor delivers deactivation/exposure asynchronously to hide().
         # Wait for that event to revoke ownership before checking the result.
         wait(lambda:not body()['visible'] and body()['interaction_revision']>before_background)
-        check('background_clears_play',not body()['activity_active'])
+        check('background_clears_play',not body()['activity_active'] and not body()['independent']['visible'])
         request('face','visibility on');wait(lambda:body()['active'])
         check('background_rejects_old_revision',not offer()['accepted'])
         settings(independent_enabled=False)
@@ -230,17 +248,40 @@ def main():
                 request('face','metrics reset')
                 started=time.monotonic();controller=IndependentActivities(seed,started,families=[family])
                 controller.next_start=started  # Test driver only; ordinary selection was tested above.
-                captured=False;last_packet=None;poses=set()
+                captured=False;last_packet=None;poses=set();interrupted=False;paused_frames=0;resumed=False
+                interruption_id=None
                 deadline=started+35
                 while time.monotonic()<deadline:
                     current=body();now=time.monotonic();packet=controller.tick(now,current)
-                    if packet['active']:
+                    if packet['active'] or packet.get('visible'):
                         response=request('face','activity '+json.dumps(packet))
-                        controller.presented(response,time.monotonic());last_packet=packet;poses.add(packet['phase'])
+                        controller.presented(response,time.monotonic())
+                        if packet['active']:last_packet=packet;poses.add(packet['phase'])
+                        if interrupted and controller.suspended_at is not None and response.get('presented'):
+                            value=body()
+                            if not value['independent']['visible'] or value['activity_active'] or value['independent']['event']:
+                                raise AssertionError(family+' paused world lost visibility or took attention')
+                            paused_frames+=1
+                            if paused_frames==2:
+                                capture=request('face','capture')
+                                args.output.with_suffix('.'+family+'-reaction.png').write_bytes(Path(capture['path']).read_bytes())
+                        if interrupted and controller.counts['resumed'] and response.get('accepted'):
+                            resumed=packet['id']==interruption_id
                         if not captured and now-started>.4 and response.get('accepted'):
                             capture=request('face','capture')
                             args.output.with_suffix('.'+family+'.png').write_bytes(Path(capture['path']).read_bytes())
                             captured=True
+                        if captured and not interrupted and now-started>.9:
+                            interruption_id=packet['id']
+                            # A blink can briefly decline ambient offers. Keep the
+                            # real controller running and retry at the next tick.
+                            if request('face','offer surprised .8 0 0')['accepted']:
+                                check(family+'_environmental_offer_accepted',True)
+                                value=body()
+                                check(family+'_object_survives_immediate_reaction',value['independent']['visible'] and not value['activity_active'])
+                                interrupted=True
+                        elif interrupted and controller.suspended_at is not None and not body()['independent']['visible']:
+                            raise AssertionError(family+' object blinked out during reaction')
                     if controller.counts['starts'] and controller.world is None:break
                     time.sleep(.06)
                 report['object_metrics'][family]=body()['metrics']
@@ -253,6 +294,7 @@ def main():
                     check('ball_actual_nudge',controller.counts['nudges']>0)
                     check('ball_actual_bounce',controller.counts['bounces']>0)
                 check(family+'_bounded_termination',controller.world is None)
+                check(family+'_visible_pause_and_same_world_resume',paused_frames>=3 and resumed)
             check('voice_survives_object_captures',voice()['state']=='idle')
             settings(independent_enabled=False)
             request('mind',{'command':'session_close'})
