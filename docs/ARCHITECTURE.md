@@ -267,3 +267,18 @@ hidden QtFeedback component and Motor Lab. The lab has a separate raw-pattern
 module and native control bridge. The original greeting track is authored in
 [`clips/hello.json`](../companion/clips/hello.json); `compile-clip.py` produces the
 runtime clip. Build outputs are replaceable; runtime character state is not.
+
+## Experience-dependent habits (ADR-3)
+
+[`development.py`](../companion/development.py) extends the existing character
+checkpoint with bounded activity-fit habits and contextual gentle-touch response
+timing. The mind consumes naturally ended, native-acknowledged activity summaries;
+completion and success counts are not preference targets. Comfortable relative
+inclinations affect choices without deprivation, offline simulation or attention
+rewards. Physical stroke/hold timing remains separate from autonomous behavior.
+The native face consumes a short-lived style lease while keeping local reflexes
+immediate. Invalid developmental fields recover locally without discarding identity.
+
+Mind `development` inspection exposes attribution and selection influence;
+`development_learning` freezes session learning. Isolated replay supports reset,
+acceleration and comparison. See [implementation and limits](adr/adr-3-implementation.md).

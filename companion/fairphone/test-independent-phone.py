@@ -157,6 +157,9 @@ def main():
             request('face','touch up 240 160')
             resumed=wait(lambda:body() if body()['activity_active'] else None,12)
             check('valid_activity_resumes',resumed['independent']['id']==previous_id and mind()['counts']['resumed']>=1)
+            if (root/'development.py').exists():
+                wait(lambda:sum(v['evidence'] for v in request('mind',{'command':'development'})['state']['activities'].values())>0,35)
+                check('natural_acknowledged_bout_teaches',True)
             request('mind',{'command':'quiet','minutes':1})
             after_quiet=body();after_world=mind()
             report['quiet_boundary']={'activity_active':after_quiet['activity_active'],
@@ -165,7 +168,12 @@ def main():
             time.sleep(1)
             check('quiet_does_not_restart',not body()['activity_active'] and mind()['activity'] is None)
         else:request('mind',{'command':'quiet','minutes':1})
+        development_before=request('mind',{'command':'development'})['state'] if (root/'development.py').exists() else None
         settings(independent_enabled=False);stop();start()
+        if development_before is not None:
+            check('development_survives_restart',request('mind',{'command':'development'})['state']==development_before)
+            check('learning_disable',not request('mind',{'command':'development_learning','enabled':False})['enabled'])
+            check('learning_reenable',request('mind',{'command':'development_learning','enabled':True})['enabled'])
         check('off_switch_persists',body()['settings']['independent_enabled'] is False)
         check('identity_persists',json.loads((state/'character/state.json').read_text())['id']==first_identity)
         # Presentation contract: no model or sensor observation is injected.
@@ -300,7 +308,9 @@ def main():
             request('mind',{'command':'session_close'})
         request('mind',{'command':'flush'})
         saved=json.loads((state/'character/state.json').read_text())
-        check('virtual_physics_not_persisted','firefly' not in json.dumps(saved) and sum(saved['counts'].values())==0)
+        check('virtual_physics_not_persisted','firefly' not in json.dumps({k:v for k,v in saved.items() if k!='development'}) and sum(saved['counts'].values())==0)
+        if development_before is not None:
+            check('synthetic_touch_does_not_teach_social',all(v['evidence']==0 for v in saved['development']['social'].values()))
         check('no_retained_sensor_content',not any(runtime.glob('*.pcm')) and not any(runtime.glob('*.wav')) and not any(runtime.glob('frame-*.jpg')))
         report['final_independent']=mind()
         stop()

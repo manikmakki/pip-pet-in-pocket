@@ -413,3 +413,14 @@ the intermittent native Qt shutdown investigation remain nonblocking follow-ups.
 Unperformed measurements retain unchecked status. See the
 [final closeout record](adr/adr-2-implementation.md#final-closeout--4-december-2026)
 for the acceptance decision and evidence boundaries.
+
+## ADR-3 developmental validation
+
+`test-development.py` adds experience eligibility, bounded learning, duplicate
+handling, context separation, isolated reset, actual weighted selection,
+no-human controller replay, checkpoint migration/recovery and offline-neutrality
+checks. `development_replay.py --output FILE` compares five isolated deterministic
+profiles. These validate mechanism behavior; physical gentle-touch adaptation and
+longitudinal individuality still need observation. See
+[ADR-3 implementation](adr/adr-3-implementation.md) for signal definitions,
+reproduction, device evidence and limitations.

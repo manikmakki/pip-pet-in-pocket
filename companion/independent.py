@@ -46,6 +46,8 @@ class IndependentActivities:
         self.trace = deque(maxlen=128)
         self.counts = dict(starts=0, catches=0, misses=0, cleared=0, nudges=0, bounces=0,
                            completed=0, abandoned=0, suspended=0, resumed=0, rejected=0)
+        self.development = None
+        self.experiences = deque(maxlen=8)
         self.reason = 'Quiet observation before play'
 
     @property
@@ -79,6 +81,10 @@ class IndependentActivities:
             result = w.get('completed_reason') or reason
             record = dict(id=w['id'], activity=w['family'], result=result, attempts=w['attempts'],
                           cleared=sum(p['cleared'] for p in w.get('pebbles', [])))
+            if self.development is not None:
+                self.experiences.append(dict(id=w['id'], family=w['family'], fit=w['initial_fit'],
+                    accepted_actions=w['attempts'], ending='natural' if reason in ('Lost interest','caught','tidied','played') else 'interrupted',
+                    simulated=getattr(self, 'simulated', False)))
             self.history.append(record)
             self.counts['completed' if w.get('completed_reason') else 'abandoned'] += 1
             self.family_ready[w['family']] = now + self.FAMILY_COOLDOWN
@@ -145,7 +151,8 @@ class IndependentActivities:
         if self.history and self.rng.random() < .15:
             self.next_start = now + self.rng.uniform(30., 60.)
             return None
-        weights = [1/(1+recent.count(f)) for f in eligible]
+        multipliers = self.development.selection_weights() if self.development else {}
+        weights = [multipliers.get(f,1)/(1+recent.count(f)) for f in eligible]
         return self.rng.choices(eligible, weights=weights, k=1)[0]
 
     def _start(self, now, family):
@@ -156,6 +163,7 @@ class IndependentActivities:
             vx=0., vy=0., pending=False, pending_action=None, outcome_id='',
             event=None, event_age=0., event_handled=True, completed_reason=None,
             track_for=self.rng.uniform(1.3, 2.5), charge=self.rng.uniform(.2, .45))
+        w['initial_fit'] = self.development.fit(family) if self.development else .5
         if family == 'firefly':
             w.update(vx=self.rng.choice((-1, 1))*self.rng.uniform(.16, .42),
                      vy=self.rng.uniform(-.08, .08), turn=self.rng.uniform(0, math.tau))
@@ -377,5 +385,6 @@ class IndependentActivities:
         result=dict(domain='virtual',activity=w['family'] if w else None,id=w['id'] if w else None,
             phase=w['phase'] if w else 'rest',suspended=self.suspended_at is not None,reason=self.reason,
             counts=dict(self.counts),history=list(self.history),family_ready=dict(self.family_ready))
+        if self.development:result['development']=self.development.inspect()
         if trace:result['trace']=list(self.trace)
         return result

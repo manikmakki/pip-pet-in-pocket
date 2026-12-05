@@ -94,7 +94,10 @@ def run(args):
                                 restored=character.state.get('attention'),
                                 perception_config=perception_config, simulated=args.simulation,
                                 conversation_enabled=getattr(args,'conversation',False),
-                                local_seed=secrets.randbits(32), local_now=time.monotonic())
+                                local_seed=secrets.randbits(128), local_now=time.monotonic())
+    attention.independent.development = character.development
+    attention.independent.simulated = args.simulation
+    character.development.isolated = args.simulation
     environment=None;calibration_error=None
     calibration_path=Path(args.environment_state) if getattr(args,'environment_state',None) else None
     if calibration_path:
@@ -172,6 +175,12 @@ def run(args):
         now = time.time()
         if cmd == 'status':
             return status()
+        if cmd == 'development':
+            return {'ok':True, **character.development.inspect()}
+        if cmd == 'development_learning':
+            if type(message.get('enabled')) is not bool:raise ValueError('enabled must be boolean')
+            character.development.enabled=message['enabled']
+            return {'ok':True, **character.development.inspect()}
         if cmd == 'memory':
             return {'ok': True, 'identity': character.state['id'],
                     'memory': character.state['recent'], 'preferences': character.preferences(),
@@ -362,6 +371,9 @@ def run(args):
                 if not local_presenting or (packet['active'] and not result.get('accepted')):next_body=0
             elif local_presenting:
                 body.request('activity '+json.dumps(packet));local_presenting=False
+            while attention.independent.experiences:
+                if character.development.bout(attention.independent.experiences.popleft()):
+                    character.dirty=True
             activity_state = attention.context(now) if attention else None
             if activity_state and not activity_state.get('session'):
                 signature = json.dumps({k: activity_state.get(k) for k in
@@ -373,6 +385,8 @@ def run(args):
                                    'activity': activity_state.get('activity'), 'simulation': args.simulation})
             baseline = (activity_state.get('baseline') if activity_state else None) or character.baseline(now)
             if body_state is not None and (baseline != last_baseline or mono-last_baseline_sent >= 3):
+                durations=character.development.durations()
+                body.request('social_style '+str(durations['stroke'])+' '+str(durations['hold']))
                 reply = body.request('baseline '+baseline)
                 if reply and reply.get('ok'):
                     last_baseline = baseline

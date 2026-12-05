@@ -229,6 +229,10 @@ void Face::pet(double now) {
     setExpression("content", now, 4.5);
     blink(now);
 }
+void Face::socialStyle(double stroke, double hold, double now) {
+    if (!std::isfinite(stroke) || !std::isfinite(hold) || stroke<2.8 || stroke>4.2 || hold<2.8 || hold>4.2) return;
+    socialStroke_=stroke; socialHold_=hold; socialUntil_=now+5;
+}
 void Face::touch(bool down, float x, float y, double now, bool physical) {
     x = clamp(x, 0, Width - 1);
     y = clamp(y, 0, Height - 1);
@@ -274,7 +278,8 @@ void Face::touch(bool down, float x, float y, double now, bool physical) {
         if (now - touchStart_ < .55 && !stroke_)
             setExpression("happy", now, 2.5);
         if (now - touchStart_ >= .7)
-            setExpression("content", now, 3.5);
+            setExpression("content", now, physical && gesturePhysical_ && now<socialUntil_ ?
+                          (stroke_ ? socialStroke_ : socialHold_) : 3.5);
         lastTouch_ = now;
         lastInteraction_ = now;
         const double duration = std::max(0., now - touchStart_);

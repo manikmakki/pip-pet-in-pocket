@@ -16,7 +16,9 @@ The earlier Raspberry Pi implementation is no longer included.
 - A procedural face with smooth gaze, blinks, expressions, and immediate petting,
   tap, hold, and double-tap reactions. Physical touch takes priority over the model.
 - Persistent character identity and learned touch preferences, without needs
-  meters or penalties for leaving Pip alone.
+  meters or penalties for leaving Pip alone. Experience-shaped activity habits
+  and contextual gentle-touch timing are installed for evaluation; see
+  [ADR-3 implementation](docs/adr/adr-3-implementation.md).
 - Sensor-driven light/movement episodes with calibration, quiet controls, and
   bounded local reactions. A settled room need not produce any commentary.
 - Tunable petting haptics, with a separate Motor Lab. The preferred breathing

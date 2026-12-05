@@ -196,7 +196,7 @@ def main():
     candidates = (Path(__file__).resolve().parent, Path(__file__).resolve().parent.parent)
     root = (args.runtime_root or next((p for p in candidates if (p/'mind.py').is_file()),
                                       candidates[-1])).resolve()
-    required = ('mind.py', 'continuity.py', 'perception.py', 'activity.py', 'independent.py', 'independent_replay.py', 'replay.py', 'visual_attention.py', 'visual_replay.py', 'acoustic.py',
+    required = ('mind.py', 'development.py', 'continuity.py', 'perception.py', 'activity.py', 'independent.py', 'independent_replay.py', 'replay.py', 'visual_attention.py', 'visual_replay.py', 'acoustic.py',
                 'personality.json', 'scenarios')
     missing = [name for name in required if not (root/name).exists()]
     if missing:

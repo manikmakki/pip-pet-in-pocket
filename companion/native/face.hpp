@@ -46,6 +46,7 @@ class Face {
     void blink(double now, bool wink = false);
     void touch(bool down, float x, float y, double now, bool physical = true);
     void pet(double now);
+    void socialStyle(double stroke, double hold, double now);
     void idle(double now);
     void play(const Clip *clip, double now);
     void setShowcase(bool enabled, double now);
@@ -70,6 +71,7 @@ class Face {
   private:
     Pose current_, target_;
     std::mt19937 rng_;
+    double socialStroke_ = 3.5, socialHold_ = 3.5, socialUntil_ = 0;
     double now_ = 0, nextLook_ = 1, nextBlink_ = 2.7, blinkStart_ = -10;
     double lastInteraction_ = 0, expressionUntil_ = 0, gazeUntil_ = 0, lastTouch_ = 0,
            touchStart_ = 0;

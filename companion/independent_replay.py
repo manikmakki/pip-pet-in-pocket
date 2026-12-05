@@ -18,6 +18,13 @@ def run_independent_scenario(spec):
     runtime = ActivityRuntime(None, EPOCH, simulated=True, local_seed=spec['seed'], local_now=0,
                               local_families=spec.get('families'))
     play = runtime.independent
+    development = None
+    if spec.get('development'):
+        from development import Development, neutral
+        development = Development(neutral(),dict(curiosity=.6,playfulness=.6,gentleness=.6),isolated=True,
+                                  enabled=spec.get('learning',True))
+        play.development=development
+        play.simulated=True
     body = dict(ok=True, active=True, visible=True, interaction_revision=0,
                 settings=dict(independent_enabled=True, vocal_enabled=False))
     events = sorted(spec.get('events', []), key=lambda event: event['at'])
@@ -46,7 +53,12 @@ def run_independent_scenario(spec):
                 event = events[cursor]
                 cursor += 1
                 kind = event['kind']
-                if kind == 'body':
+                if kind == 'touch':
+                    if development is None:raise ValueError('Touch learning requires developmental replay')
+                    development.touch(dict(event=event['gesture'],duration=event['duration'],source='qt-touch',
+                                           event_id='replay-touch-'+str(cursor),simulated=True))
+                    play.pause(now,'Isolated replay touch')
+                elif kind == 'body':
                     body.update(copy.deepcopy(event['fields']))
                     body['interaction_revision'] += 1
                 elif kind == 'settings':
@@ -69,6 +81,8 @@ def run_independent_scenario(spec):
                     active_seconds += dt
                 if vocal:
                     trace.append(dict(at=EPOCH+now, kind='vocal_offer', simulated=True, call=vocal['call']))
+            while play.experiences:
+                if development:development.bout(play.experiences.popleft())
             for record in play.trace:
                 if record['serial'] > trace_serial:
                     trace.append(dict(record, at=EPOCH+record['at'], simulated=True))

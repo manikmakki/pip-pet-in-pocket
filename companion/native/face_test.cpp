@@ -19,6 +19,29 @@ int main(int argc, char **argv) {
     assert(clip.at(.18).eyes[0].height > 130);
     assert(clip.at(.09).eyes[0].height > 112 && clip.at(.09).eyes[0].height < 132);
     assert(clip.at(100).eyes[0].height == 112);
+    // Learned timing only changes completed physical gentle responses. The
+    // five-second style lease expires if the mind stops renewing it.
+    Face shortResponse, longResponse, syntheticResponse, expiredResponse;
+    for (auto* f : {&shortResponse,&longResponse,&syntheticResponse,&expiredResponse}) {
+        f->socialStyle(2.8,2.8,0);
+        f->touch(true,240,160,.1,false);
+        f->touch(false,240,160,1.1,false);
+    }
+    shortResponse.touch(true,240,160,1.5,true);
+    shortResponse.touch(false,240,160,2.5,true);
+    longResponse.socialStyle(4.2,4.2,1.5);
+    longResponse.touch(true,240,160,1.5,true);
+    longResponse.touch(false,240,160,2.5,true);
+    syntheticResponse.touch(true,240,160,1.5,false);
+    syntheticResponse.touch(false,240,160,2.5,false);
+    for(auto* f : {&shortResponse,&longResponse,&syntheticResponse}) f->update(5.5,.01);
+    assert(shortResponse.currentExpression=="neutral");
+    assert(longResponse.currentExpression=="content");
+    assert(syntheticResponse.currentExpression=="content");
+    expiredResponse.touch(true,240,160,10,true);
+    expiredResponse.touch(false,240,160,11,true);
+    expiredResponse.update(14,.01);
+    assert(expiredResponse.currentExpression=="content");
     Face face;
     face.idle(0);
     face.update(0, 0);

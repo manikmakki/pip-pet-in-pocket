@@ -42,7 +42,9 @@ def load_profile(path):
 
 
 def new_state(now, identity=None):
+    from development import neutral
     return {
+        'development': neutral(),
         'version': 1, 'id': identity or str(uuid.uuid4()), 'created_at': now, 'saved_at': now,
         'last_contact': 0, 'last_interaction': 0, 'last_learn': 0, 'last_encounter': 0,
         'last_learning_gesture': '',
@@ -100,6 +102,10 @@ def validate_state(state):
     if state.get('attention') is not None:
         from activity import validate_persistent
         state['attention'] = validate_persistent(state['attention'])
+    from development import validate
+    development = validate(state.get('development'))
+    if state.get('development') != development:
+        state['development'] = development
     return state
 
 
@@ -175,6 +181,8 @@ class Character:
     def __init__(self, profile, state, now, seed=None):
         self.profile = copy.deepcopy(profile)
         self.state = copy.deepcopy(validate_state(state))
+        from development import Development
+        self.development = Development(self.state['development'], profile['traits'])
         self.zone = ZoneInfo(profile['timezone'])
         self.rng = random.Random(seed if seed is not None else int(uuid.UUID(state['id'])))
         self.touching = False
@@ -286,6 +294,8 @@ class Character:
             if not paired_play:
                 state['last_learn'] = now
                 state['meaningful_seconds'] += min(4, duration+.3)
+            if self.development.touch(event):
+                self.dirty = True
             state['last_learning_gesture'] = kind
             state['interest'] = clamp(state['interest'] + (.12 if kind in ('tap', 'double_tap') else .04))
             if kind in ('stroke', 'hold'):

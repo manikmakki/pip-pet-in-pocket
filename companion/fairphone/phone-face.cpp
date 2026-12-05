@@ -1,3 +1,4 @@
+#include <QUuid>
 // Foreground Qt Quick adapter for the existing Pip face core. No direct KMS.
 #include "face.hpp"
 #include "camera-bridge.hpp"
@@ -696,8 +697,11 @@ int main(int argc,char** argv) {
         };
         Clip greeting;
         greeting.load((QCoreApplication::applicationDirPath()+"/hello.faceclip").toStdString());
+        quint64 touchEvents=0;
+        const auto touchSession=QUuid::createUuid().toString(QUuid::WithoutBraces);
         window.item->notify=[&](const FaceEvent& event){
             events.send(root+"/mind.sock",{{"event",QString::fromStdString(event.kind)},
+                {"event_id",QString("touch-%1-%2").arg(touchSession).arg(++touchEvents)},
                 {"duration",event.duration},{"x",event.x},{"y",event.y},{"travel",event.travel},
                 {"source",event.physical?"qt-touch":"control"}});
         };
@@ -942,6 +946,11 @@ int main(int argc,char** argv) {
                     } else if(command=="voice_input") {
                         input>>name;if(!voiceEnabled||(name!="begin"&&name!="end"&&name!="cancel"&&name!="session_close"&&name!="camera_switch"&&name!="microphone"&&name!="background"&&name!="presentation_dismiss"))throw std::runtime_error("Invalid voice input");
                         window.voiceEvent(name.c_str());reply={{"ok",true}};
+                    }
+                    else if(command=="social_style") {
+                        double stroke=0,hold=0;input>>stroke>>hold;
+                        if(!input || !std::isfinite(stroke) || !std::isfinite(hold) || stroke<2.8 || stroke>4.2 || hold<2.8 || hold>4.2)throw std::runtime_error("Invalid social style");
+                        window.item->face.socialStyle(stroke,hold,t);reply={{"ok",true}};
                     }
                     else if(command=="baseline") { input>>name; window.item->face.setBaseline(name,t); reply={{"ok",true}}; redraw=true; }
                     else if(command=="offer") {

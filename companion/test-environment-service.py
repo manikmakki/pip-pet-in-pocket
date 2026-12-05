@@ -24,7 +24,7 @@ class LiveTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='pip-environment-')
         self.root = Path(self.temp.name)
-        for name in ('mind.py', 'continuity.py', 'activity.py', 'independent.py', 'perception.py', 'environment.py', 'personality.json'):
+        for name in ('mind.py', 'development.py', 'continuity.py', 'activity.py', 'independent.py', 'perception.py', 'environment.py', 'personality.json'):
             shutil.copyfile(ROOT/name, self.root/name)
         self.body_path = self.root/'face.sock'
         self.body = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
