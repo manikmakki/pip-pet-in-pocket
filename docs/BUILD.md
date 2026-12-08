@@ -171,3 +171,28 @@ A dead speech worker leaves the face available; restarting the app recovers it.
 A missing or failed vision dependency similarly leaves ordinary companion
 behavior available and reports detection as unavailable in settings.
 No OS driver or audio-policy repair is part of this installer.
+
+## Native Android development (ADR-4)
+
+The Android build has a separate [build and testing guide](../companion/android/README.md).
+It uses the Android SDK/NDK, Kotlin host and shared C++ core; the Ubuntu Touch
+toolchain and installer above remain specific to the Fairphone reference.
+The isolated Android development package currently provides character/face/touch,
+atomic checkpoints, three independent activities, breathing-purr, nonverbal
+output, foreground environmental light/motion sensing and opt-in local face/palm
+and sound awareness. Offline recognition and Amy/eSpeak synthesis engines are
+implemented and isolated-fixture tested. Live hold-to-talk and owned speech
+playback share the existing audio owner. Model connection controls, a single
+asynchronous HTTP worker and the live shared attention actor now supply validated
+replies. Native camera sessions deliver requested RAM photos through that same
+model worker and use local half-duplex follow-up listening through the sole
+microphone/speech owners. State-dependent Interrupt and transient captured-photo
+feedback are implemented. Native bounded web search/page reading, source links
+and search presentation share the same deliberate conversation actor and speech
+owners. Search-provider templates and the hash-pinned Java HTML parser are
+packaged with their licenses; no Python or browser runtime is needed for lookup.
+Approved audio assets, detector/recognition/voice models and official OpenCV/Vosk/ONNX Android
+runtimes are verified/packaged by the build. The Android guide includes a one-time pinned
+asset-cache bootstrap; subsequent offline builds do not download.
+Follow the [parity ledger](adr/adr-4-implementation.md)
+for the remaining work before everyday character migration.

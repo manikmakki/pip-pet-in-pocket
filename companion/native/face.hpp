@@ -45,6 +45,7 @@ class Face {
     void gaze(float x, float y, double now, double duration = 3);
     void blink(double now, bool wink = false);
     void touch(bool down, float x, float y, double now, bool physical = true);
+    void cancelTouch(double now);
     void pet(double now);
     void socialStyle(double stroke, double hold, double now);
     void idle(double now);

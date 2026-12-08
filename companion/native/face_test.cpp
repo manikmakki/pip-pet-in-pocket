@@ -43,6 +43,15 @@ int main(int argc, char **argv) {
     expiredResponse.update(14,.01);
     assert(expiredResponse.currentExpression=="content");
     Face face;
+    Face cancelled;
+    cancelled.touch(true, 240, 160, 1);
+    cancelled.takeEvents();
+    cancelled.cancelTouch(2);
+    assert(!cancelled.touching && cancelled.takeEvents().empty());
+    cancelled.touch(true, 240, 160, 2.1);
+    cancelled.touch(false, 240, 160, 2.2);
+    auto afterCancel = cancelled.takeEvents();
+    assert(afterCancel.size() == 2 && afterCancel.back().kind == "tap");
     face.idle(0);
     face.update(0, 0);
     face.setExpression("surprised", 0, 5);

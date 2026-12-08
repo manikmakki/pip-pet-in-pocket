@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "ort": {
+    "name": "onnxruntime-android-1.32.0.aar",
+    "url": "https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.aar",
+    "bytes": 59335382,
+    "sha256": "8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628"
+  },
+  "neural_source": {
+    "name": "espeak-ng-724808c5a83f9ef95fdd0db886ba7ba537ff224a.tar.gz",
+    "url": "https://codeload.github.com/espeak-ng/espeak-ng/tar.gz/724808c5a83f9ef95fdd0db886ba7ba537ff224a",
+    "bytes": 18647838,
+    "sha256": "7d8ebd78201923a443245362a928999977d1721c3eeba596eafc6ea8db7e243c"
+  },
+  "fallback_source": {
+    "name": "espeak-ng-1.51.tar.gz",
+    "url": "https://codeload.github.com/espeak-ng/espeak-ng/tar.gz/refs/tags/1.51",
+    "bytes": 14260788,
+    "sha256": "f0e028f695a8241c4fa90df7a8c8c5d68dcadbdbc91e758a97e594bbb0a3bdbf"
+  },
+  "sonic": {
+    "name": "sonic-fbf75c3d.tar.gz",
+    "url": "https://codeload.github.com/waywardgeek/sonic/tar.gz/fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104",
+    "bytes": 5361159,
+    "sha256": "715827b5a39b79e56e44397d7b845910df996d4cca74777b3b61629b1ddc98c1"
+  },
+  "reference_files": [
+    {
+      "name": "espeak-ng-data_1.51+dfsg-12build1_arm64.deb",
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/espeak-ng/espeak-ng-data_1.51+dfsg-12build1_arm64.deb",
+      "sha256": "bad0a11bafb8fe969b14e39fe360fafcbee051587a8139cc0a00f2dc5cc9eb1b",
+      "bytes": 4537174,
+      "kind": "tts-deb"
+    },
+    {
+      "name": "onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/4a/8f/1e43fb994513c7c7a9c6965272ef89d963c1bd4080993a6267bf913701d1/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "sha256": "e36c187006e7a7c8b8d6d57f1a209dd63f52430dca6c282b177718ad6b841054",
+      "bytes": 23196724,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "piper_tts-1.8.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_28_aarch64.whl",
+      "url": "https://github.com/OHF-Voice/piper1-gpl/releases/download/v1.8.0/piper_tts-1.8.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_28_aarch64.whl",
+      "sha256": "3f60c1917de6d8e8033f395878ad3f88f6dfee88a8b05f98971a275f76a38484",
+      "bytes": 34131751,
+      "kind": "neural-wheel"
+    },
+    {
+      "name": "en_US-amy-low.onnx",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/en_US-amy-low.onnx",
+      "sha256": "a5a91abb7de0f104358a25aded480ddacf1ff0762886325886ec406a2e86aab3",
+      "bytes": 63104526,
+      "kind": "neural-model",
+      "destination": "neural/model/en_US-amy-low.onnx"
+    },
+    {
+      "name": "en_US-amy-low.onnx.json",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/en_US-amy-low.onnx.json",
+      "sha256": "2250a9a605b8dc35a116717fadc5056695dd809e34a15d02f72a0f52d53d3ebb",
+      "bytes": 4164,
+      "kind": "neural-model",
+      "destination": "neural/model/en_US-amy-low.onnx.json"
+    },
+    {
+      "name": "MODEL_CARD",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/MODEL_CARD",
+      "sha256": "71b07ded301a96346096a71d8f0d64cbb5f49d5d51004dce28bbb7504e3f65f0",
+      "bytes": 273,
+      "kind": "neural-model",
+      "destination": "neural/model/MODEL_CARD"
+    }
+  ],
+  "arm64_ort_sha256": "cdb41e8b7d0e3cb5e000c705e9904979c3b11de6e4614d2e4398e04ae8dcb1bb"
+}

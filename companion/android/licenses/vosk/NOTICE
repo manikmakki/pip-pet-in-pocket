@@ -1,0 +1,24 @@
+Vosk Android 0.3.75, unmodified ARM64 native runtime from the official AAR:
+https://repo.maven.apache.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar
+Alpha Cephei Inc. Apache License 2.0; see COPYING.
+
+The stable C API header is from Vosk v0.3.45, matching the Fairphone reference.
+Runtime/header bytes and source URLs are pinned in ../../speech-runtime.json.
+
+vosk-model-small-en-us-0.15 is unchanged from Pip's Fairphone speech manifest.
+Copyright 2020 Alpha Cephei Inc. Apache License 2.0, per the model catalogue:
+https://alphacephei.com/vosk/models
+The model's original README is preserved inside its archive and extracted cache.
+
+Vosk's official Android build identifies Kaldi, OpenFST, OpenBLAS v0.3.20,
+CLAPACK v3.2.1 and libf2c as native dependencies. Their notices accompany this
+file. The official runtime statically links its native dependencies; Pip uses
+only Vosk's C API and does not exchange C++ objects across that boundary.
+Build reference: https://github.com/alphacep/vosk-api/blob/master/android/lib/build-vosk.sh
+
+Notice sources:
+https://github.com/kaldi-asr/kaldi/blob/master/COPYING
+https://github.com/alphacep/openfst/blob/master/COPYING
+https://github.com/OpenMathLib/OpenBLAS/blob/v0.3.20/LICENSE
+https://github.com/alphacep/clapack/blob/v3.2.1/COPYING
+https://github.com/alphacep/clapack/blob/v3.2.1/F2CLIBS/libf2c/Notice

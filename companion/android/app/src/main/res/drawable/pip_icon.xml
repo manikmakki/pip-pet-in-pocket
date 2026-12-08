@@ -1,0 +1,6 @@
+<!-- Native vector adaptation of companion/fairphone/pip.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="256dp" android:height="256dp" android:viewportWidth="256" android:viewportHeight="256">
+    <path android:fillColor="#030c12" android:pathData="M54,0 H202 Q256,0 256,54 V202 Q256,256 202,256 H54 Q0,256 0,202 V54 Q0,0 54,0 Z" />
+    <path android:fillColor="#64eff3" android:pathData="M72,74 H86 Q110,74 110,98 V155 Q110,179 86,179 H72 Q48,179 48,155 V98 Q48,74 72,74 Z M170,74 H184 Q208,74 208,98 V155 Q208,179 184,179 H170 Q146,179 146,155 V98 Q146,74 170,74 Z" />
+</vector>

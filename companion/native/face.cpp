@@ -292,6 +292,16 @@ void Face::touch(bool down, float x, float y, double now, bool physical) {
     }
     touching = down;
 }
+void Face::cancelTouch(double now) {
+    if (!touching) return;
+    touching = false;
+    travel_ = totalTravel_ = 0;
+    stroke_ = doubleTap_ = false;
+    lastTap_ = -10;
+    lastTouch_ = lastInteraction_ = now;
+    // No completed event: lifecycle loss and ACTION_CANCEL cannot teach.
+    idle(now);
+}
 void Face::idle(double now) {
     clearActivity(now);
     ambientOffer_ = false;

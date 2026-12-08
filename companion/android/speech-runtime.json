@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "runtime": {
+    "name": "vosk-android-0.3.75.aar",
+    "url": "https://repo.maven.apache.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar",
+    "bytes": 13472638,
+    "sha256": "ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad"
+  },
+  "header": {
+    "name": "vosk_api.h",
+    "url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/src/vosk_api.h",
+    "bytes": 12445,
+    "sha256": "4c96a346cb233c0dd2f9e84aa0d1e54bad05d738e14545f0f0227a1ee94f4261"
+  },
+  "license": {
+    "name": "vosk-LICENSE",
+    "url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING",
+    "bytes": 10173,
+    "sha256": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6"
+  },
+  "arm64_library_sha256": "06965ebb4e5eb3a9e4a815755e178d9553392e3fe8d3d368ac46952ad3694173",
+  "reference_runtime": "Fairphone Linux 0.3.45; Android 0.3.75 uses the stable 0.3.45 C API; unchanged model."
+}

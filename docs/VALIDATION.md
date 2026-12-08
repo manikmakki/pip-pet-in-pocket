@@ -2,6 +2,96 @@
 
 [README](../README.md) · [Build](BUILD.md) · [Architecture](ARCHITECTURE.md)
 
+## ADR-4 Android model integration — 7 December 2026
+
+The current native-web APK passes **348 same-APK device checks** and **27 JVM
+contract groups**. These include 75 controlled web checks over ten cases,
+16 direct-Internet checks, 11 source-link handoff checks, 23 model-flow checks and
+223 detector/camera/listening/awareness regressions. The phone
+returns four live results and reads a public page; the controlled path verifies
+explicit and model-selected search, actual model/voice completion, source/read
+provenance, private/wrong-hostname rejection, oversized evidence, cancellation,
+UI stall and whole-tool deadlines. Exact original choices and identity are
+preserved. See the [web implementation record](adr/adr-4-implementation.md#native-bounded-web-search--7-december-2026)
+for build attribution, the retained earlier interrupted speech turn and remaining
+resource/physical/migration work.
+
+The preceding detector-isolation APK passes **223 same-APK device checks**,
+including 72 real-frame load/inference failure checks, public fixture/reference
+comparison, normal camera lifecycle/capture and photo/streaming/Interrupt/handoff
+regressions. Late passive failures leave a newer explicit preview healthy;
+current passive failures release the OS camera without losing its opt-in.
+Explicit photos and local speech remain usable, and relaunch restores detection.
+Exact identity, settings and permissions are preserved. See the
+[detector-failure record](adr/adr-4-implementation.md#generation-scoped-passive-detector-failures--7-december-2026)
+for build attribution and remaining work.
+
+The preceding camera-control build passes **105 focused device checks**: 43 photo
+UI, 47 streaming/Interrupt and 15 normal awareness handoffs. The preceding
+integration build passes 223 broader checks, including speech and actual
+camera/microphone worker stalls. Interrupt cancels preparation/playback and
+resumes listening; selected photos actually draw and fade; cancelled capture
+errors and late decoded images cannot revive closed work. Final settings,
+permissions and character identity are preserved. See the
+[camera-controls record](adr/adr-4-implementation.md#camera-interrupt-control-and-captured-photo-feedback--7-december-2026)
+for separate build attribution, bitmap ownership and remaining work.
+
+The earlier automatic-listening checkpoint passes **201 same-APK device checks**
+and **11 JVM groups** on the unrooted OnePlus. It covers streaming camera
+follow-ups, microphone pause/resume, empty segments, half-duplex playback, normal
+passive-awareness handoffs, manual photos and actual camera/audio worker stalls.
+A deterministic regression also rejects the clock/heartbeat read ordering that
+caused false lease expiry; the guard bounds remain 500 ms. Exact identity,
+preferences and permission choices are preserved, with normal awareness restored.
+See the [listening record](adr/adr-4-implementation.md#automatic-camera-follow-up-listening--7-december-2026)
+for build hashes, retained failures and the remaining camera UI/fault, web,
+resource and migration work.
+
+The preceding manual-camera checkpoint implements native rear/front preview, RAM-only
+photos, cached and fresh follow-ups, bounded switch/retry, and actual local spoken
+replies. Its controlled transport passes 15 image cases; a separate ten-check
+direct Wi-Fi proof correctly reads a generated public text card through the
+configured model. No physical camera image is used by the network proofs.
+The final same-APK checkpoint passes **193 device checks** across manual camera,
+image/model transport, speech broker, deliberate microphone and camera lifecycle
+runs. Camera closure is verified at the OS before an injected worker stall ends;
+the earlier premature inactivity assertion is retained with the evidence. Exact
+original preferences and permissions are restored after isolation, including the
+owner's enabled awareness and call choices. Assembly/lint, APK signature and
+16 KiB alignment pass; lint has zero errors and eight documented warnings.
+Automatic camera follow-up listening and microphone pause/resume are now
+implemented; the newer [listening record](adr/adr-4-implementation.md#automatic-camera-follow-up-listening--7-december-2026)
+records their final device evidence and the diagnosed camera lease race.
+See the [manual camera record](adr/adr-4-implementation.md#native-manual-camera-conversation-and-image-inference--7-december-2026)
+for build-specific results, the consecutive-speech pipe fix and remaining work.
+
+The earlier camera-capture foundation passes **109 same-APK device checks**:
+14 explicit rear/front RAM-capture checks, 26 passive-camera lifecycle checks,
+23 controlled model-flow checks and 46 microphone/speech regressions. Rotation,
+fresh frames, close-before-reopen, worker-stall camera release and recovery are
+tested locally without saving or transmitting a physical image. Camera-session
+UI and image model delivery were still unfinished in that earlier build.
+See the [camera adapter record](adr/adr-4-implementation.md#explicit-camera-capture-adapter--7-december-2026)
+for the final build, evidence and scope.
+
+The unrooted OnePlus IN2017, Android 13, now runs the shared live attention actor,
+configurable model transport and local spoken replies. The same final debug APK
+passes 19 direct Wi-Fi conversation checks, 23 controlled model/history/UI/speech
+checks, 12 HTTP checks covering 17 internal cases, and all 46 deliberate-microphone
+and speech regressions. The full host runner passes 33 suites. Controlled network
+routes and genuine phone Wi-Fi results are recorded separately. Assembly/lint,
+signature and 16 KiB alignment pass; lint has zero errors, six existing warnings
+and one intentional cleartext-LAN warning.
+
+Two fixed public model turns complete local speech with no explicit-turn fallback;
+history survives Home/return. A bounded main-thread stall cancels a delayed turn,
+releases the thinking UI and cannot replay late speech. Tests preserve identity
+and preferences, restore connection files and microphone permission, and leave
+Pip idle. They do not establish full parity, whole-process freeze handling,
+sustained resource budgets or migration readiness. See the
+[implementation record](adr/adr-4-implementation.md#live-android-director-and-model-transport--7-december-2026)
+for the APK hash, retained evidence and remaining work.
+
 ## Evidence and tested platform
 
 Development measurements below were collected on **27 November 2026** using a
@@ -303,8 +393,10 @@ is an upstream hardware reference, not evidence that Pip has been tested there.
 
 Shared Python logic, replay fixtures, the C++ face core, and the pure purr
 generator are reusable on other systems. postmarketOS/desktop Linux need new
-presentation/audio/device integration and suitable dependencies. Android/iOS need
-platform frontends; none is included. GPU graphics capability does not establish
+presentation/audio/device integration and suitable dependencies. A native Android
+development frontend and shared character core now run on the OnePlus IN2017;
+full Fairphone parity remains open under [ADR-4](adr/adr-4-implementation.md).
+iOS still needs a platform frontend. GPU graphics capability does not establish
 available DSP/NPU inference. STT/TTS are CPU-based and no ML accelerator path was
 validated. Model inference remains external in the current app.
 
@@ -314,6 +406,266 @@ separate object detection, durable visual/conversation memory, and general
 external tools are unproven or deferred. Current operation is foreground only;
 model answers and web evidence can be wrong. No signed store package or
 production support commitment is implied.
+
+## ADR-4 Android character slice — 5 December 2026
+
+The ARM64 APK builds with the pinned Android tools and passes lint with zero
+errors and six advisories. The shared C++ character/development core has nine
+cross-language comparison groups against the existing Python policies; the
+host regression runner passed 23 suites. The OnePlus Android 13/API 33 runner
+passed 15 controlled character/checkpoint checks, including a native stroke,
+process restart, backup recovery, schema/size/depth/key guards and Unicode.
+Its fault section restores the healthy development primary, backup and profile.
+App-private checkpoint modes were inspected as directory 0700 and files 0600.
+
+These results do not establish physical touch quality, reboot/update behavior,
+complete Fairphone parity or sustained performance. The device tests inject
+gestures into the isolated development package; no everyday Fairphone state was
+imported. See the [implementation record](adr/adr-4-implementation.md) for the
+parity ledger, reproducible commands and exact APK fingerprint.
+
+## ADR-4 Android independent play — 5 December 2026
+
+The shared C++ activity controller and native object/face adapter pass seven new
+test groups, including cross-language comparisons against the Python policies and
+native draw/receipt integration. The complete host runner passes 24 suites.
+
+On the OnePlus, the scene/control stage passes 26 checks and the ordinary stage
+passes nine. All three families render in their expected strips; ball state stays
+visible and frozen during injected touch, then resumes. Forced scenes cannot teach
+activity habits. A separate normally paced, native-acknowledged bout updates
+durable habit evidence. Saved disable survives process restart, and the test
+stages restore prior play/keep-screen-awake choices. Screenshots of all three
+families were visually inspected.
+
+These are controlled slice checks, not sustained resource or companionship-quality
+results. Audio offers exist but Android playback, physical perception, haptics,
+conversation and web integration remain open. See the
+[implementation record](adr/adr-4-implementation.md#independent-play-and-draw-acknowledgement--5-december-2026)
+for the APK fingerprint, evidence limits and shorter reproducible test stages.
+
+## ADR-4 Android purr — 5 December 2026
+
+All 25 host suites pass, including four C++/Node purr comparison groups for
+cadence/legacy pulse commands, complete breaths, release, renewal, hard caps,
+live changes, stalls and rejection. Android assembly and lint pass with zero
+errors and six existing advisories. Separate OnePlus stages pass nine touch,
+eighteen controls and fifteen tuning checks. They cover real MotionEvent input,
+request timing/caps, saved disable, public OS haptic suppression/restoration,
+Home cancellation, bounded preview, Apply and original-mode persistence. Initial
+OS/app choices are restored. The tuning layout was visually inspected.
+
+These establish requests reaching the ordinary vibrator API, not physical motor
+actuation or subjective feel. This firmware exposes no useful completed-output
+attribution. Motor feel, integrated sensor/audio self-noise, sustained overhead
+and the full reference Motor Lab workflow remain open. See the
+[purr implementation record](adr/adr-4-implementation.md#breathing-purr-and-android-haptics--5-december-2026).
+
+## ADR-4 Android nonverbal output — 5 December 2026
+
+All 26 host suites pass, including five shared-policy comparisons against the
+Fairphone audio owner. The nine approved WAVs and license are packaged unchanged
+and checked against manifest hashes. Android assembly/lint pass with zero errors
+and six existing advisories.
+
+Seven separate OnePlus audio stages pass 106 checks: default-off and explicit
+enable, original contentment rendering/gain, cooldown without a queue, Home and
+Settings cancellation, Application cooldown across new bodies, saved zero gain,
+real profile quiet hours, all three simulated activity families, and an ordinary
+unforced activity with retained durable learning. Android reports Pip's started
+AudioTrack/focus; the complete 108,045-frame contentment buffer renders. Initial
+profile/preferences are restored and OS media volume is never changed.
+
+Physical speaker sound/comfort, environmental/arrival producers, integrated
+microphone/speech/camera ownership, competing-app focus and route changes, and
+sustained resources remain open. The [implementation record](adr/adr-4-implementation.md#approved-nonverbal-output--5-december-2026)
+contains the installed fingerprint and evidence boundaries.
+
+## ADR-4 Android environmental sensing — 5 December 2026
+
+All **29 host suites** pass. New shared-core comparisons cover environmental
+calibration/episodes, typed perception/habituation and the original raw conditioning
+formulas. Native adapter checks cover accepted-expression priority, one-shot calls,
+self-haptics, frozen visible play, stale draw rejection and production simulation
+isolation. A separate JVM check exercises Android's initial on-change cache,
+capture/receipt ordering, duplicate/stale/future rejection and clock changes.
+
+The unrooted OnePlus delivers actual light and accelerometer observations. Android's
+sensor service attributes registration to Pip, and measured acceleration delivery
+is approximately 20 Hz. Four robust baselines calibrate and persist separately
+from the character checkpoint. Native Settings exposes source enable/status.
+Device stages cover real delivery/calibration, current status, purr self-vibration
+masking, disable/process persistence, OS-confirmed Home unregistration, fresh
+revalidation, foreign/corrupt body-calibration recovery and invalid-policy fallback
+while retaining character identity. The stages restore preferences and optional
+body-store fixtures; no simulated sensor readings enter production.
+
+The standard OPLUS light source reports 0 lux; physical lighting range/change and
+handling-response behavior remain unverified. Registration/calibration success
+does not establish those physical responses, motor feel, speaker comfort or
+sustained resource costs. Director and vision/acoustic integration remain open.
+See the [environmental implementation record](adr/adr-4-implementation.md#environmental-facts-calibration-and-local-reactions--5-december-2026)
+for exact fingerprints, stage counts and source contracts.
+
+## ADR-4 Android passive vision — 5 December 2026
+
+All **30 host suites** pass, including eight portable visual-policy/native-adapter
+groups. Reference comparisons cover anonymous geometry association, dwell/return,
+hand anticipation and priority, controls/rearm, stale observations and arrival
+absence/confirmation/cooldowns. Native checks additionally verify generation and
+interaction revision, physical provenance and frozen visible play with stale draw
+receipts rejected.
+
+The exact packaged CPU YuNet/palm models execute on ARM64 with public JPEG and
+I420 fixtures. Separate live-camera checks establish actual foreground capture,
+320×240 input, 270° front rotation/mirroring, REALTIME timestamp mapping, local
+inference near 1.9 Hz, the one-second deadline and OS camera-client attribution.
+Settings/Home release, remembered disable and fresh foreground return are checked
+with original preferences and camera permission restored. An ordinary petting
+audio regression also passes with the new shared native runtime present.
+
+These establish execution and bounded ownership, not physical gaze direction,
+reaching-hand accuracy, arrival listening quality or sustained resource behavior.
+The full competing-camera/permission matrix, director integration and explicit
+camera conversation remain open. The [visual implementation record](adr/adr-4-implementation.md#passive-visual-awareness-and-anonymous-arrivals--5-december-2026)
+contains exact stage counts, fingerprints, reference-model comparisons and limits.
+
+## ADR-4 Android local sound awareness — 5 December 2026
+
+All **31 host suites** pass. Six new shared/native groups compare the original
+acoustic model's complete state/events and exercise accepted local face response,
+fresh physical ownership, touch/output priority and frozen visible play. Real
+OnePlus capture supplies mono 16 kHz samples with hardware timestamps; observed
+delivery is approximately 16,000 samples/second in 50 ms model blocks.
+No PCM/transcript is written or transferred. The amber indicator was visually
+inspected on the native face.
+
+Separate device stages cover default-off consent, native Android permission,
+actual PCM delivery, OS microphone attribution, Settings/Home release, remembered
+disable, one launcher task and fresh foreground return. A two-second audio-worker
+stall keeps the same foreground capture owner opted in; the independent lease
+watchdog stops its recorder, OS app-ops confirms access has ended, and recovery
+opens a fresh recorder. Real touch/purr requests publish self-noise suppression;
+the approved petting clip renders normally with the microphone excluded and
+capture resumes after settling. Original preferences, character identity and
+microphone permission are retained/restored.
+
+Physical room-onset/reflex quality and false-positive rates, competing-app/route/
+silencing cases, whole-process/unresponsive-platform failures and sustained
+resources remain open. The worker-thread proof does not establish those broader
+cases. Speech recognition/synthesis is still unfinished. The
+[sound implementation record](adr/adr-4-implementation.md#local-sound-awareness-and-microphone-ownership--5-december-2026)
+contains exact stage counts, installed fingerprint and reproducible commands.
+
+## ADR-4 Android offline recognition foundation — 5 December 2026
+
+Official Android Vosk 0.3.75, the unchanged English 0.15 model and a bounded native
+C API adapter run on the unrooted OnePlus. Batch and streaming results match the
+unchanged Fairphone Vosk 0.3.45 code for the pinned public recording. Thirteen
+decoder cases cover partials, input/session limits, cancellation and recovery;
+the runner repeats them across restart and corrupt-model-cache recovery and
+passes 23 checks. OS app-ops confirms no microphone use, and identity, preferences
+and permissions remain unchanged. The build/lint and 16 KB APK alignment check
+pass; actual 16 KB-device execution is untested.
+
+Existing vision fixture/reference (9 checks), microphone watchdog (14) and native
+play (22) regressions pass for the recognition code. The
+[implementation record](adr/adr-4-implementation.md#offline-recognition-decoder--5-december-2026)
+records exact build fingerprints and scope. Recognition is an engine foundation;
+live push-to-talk, synthesis and conversation remain unfinished.
+
+## ADR-4 Android local voice foundation — 5 December 2026
+
+The OnePlus runs the unchanged Amy model/data through a native Piper-compatible
+adapter, with CPU ONNX Runtime 1.32.0 and a separately built original eSpeak 1.51
+fallback. Eight phoneme/ID vectors match the unchanged Fairphone Python pipeline.
+Seventeen engine cases pass across three process/cache-recovery runs; the device
+runner passes 28 checks, including native-active cancellation/recovery, actual
+model-load fallback, cache reuse/repair and unchanged identity/preferences/
+permissions. Both engines produce the same public reference transcripts through
+the unchanged recognizer. The first fallback PCM is byte-identical for this
+fixed phrase. No microphone or device speaker is opened.
+
+Assembly/lint and 16 KB binary/APK alignment checks pass, with six unchanged lint
+advisories. The exact build also passes recognition (23 checks) and detector/
+reference (9) regressions. The
+[implementation record](adr/adr-4-implementation.md#amypiper-synthesis-and-espeak-fallback--5-december-2026)
+records build fingerprint, measured fixture timings and limits. Speech ownership,
+playback, worker-process crash isolation, live conversation, physical voice review
+and sustained resource evaluation remain unfinished.
+
+## ADR-4 Android remote speech broker — 6 December 2026
+
+The unrooted OnePlus passes 17 internal broker cases and 26 device checks for
+separate-process batch/streaming recognition, voice output over bounded IPC,
+actual delayed-reply rejection, native stall timeout, independent service-lease
+expiry and native SIGABRT recovery. The face PID/body keep running and drawing;
+real touch remains available. Executable APK-offset mapping verifies speech
+libraries only in the worker and includes the loaded face library as a positive
+control. Settings/Home teardown, no background restart/replay, external service
+rejection and preserved identity/preferences/permissions also pass.
+
+The same APK passes assembly/lint (zero errors, six unchanged advisories), 16 KiB
+ZIP alignment, and the existing recognition (23), voice (28) and detector/reference
+(9) suites. The [implementation record](adr/adr-4-implementation.md#remote-speech-process-and-bounded-ipc--6-december-2026)
+contains the exact fingerprint, PID-specific signal evidence and reproducible
+commands. This proves the tested speech-worker failure paths; live capture/
+playback/conversation, broader failures and sustained costs remain unfinished.
+
+
+## ADR-4 Android deliberate speech — 6 December 2026
+
+Native Hold to talk now exercises real microphone capture, release/automatic
+release, local ASR, the reference offline reply, local synthesis and owned speech
+output on the unrooted OnePlus. The final APK passes 46 conversation checks,
+23 existing recognition checks and 21 passive-microphone/nonverbal ownership
+checks, plus assembly/lint (zero errors, six unchanged advisories) and 16 KiB
+ZIP alignment. Ordinary permission grant does not enable passive
+sound awareness or begin recording automatically. Short taps are discarded, the
+Fairphone's 12-second/384000-byte bounds apply, and Home cancels recording/replies
+without replay on return. Room PCM/transcripts remain in RAM; the output proof
+uses only a pinned public recording and fixed public response.
+
+Separate microphone/playback watchdogs are tested with the audio worker blocked
+for two seconds. The OS microphone stops during the stall; the actual speech
+AudioTrack becomes paused while the face keeps drawing. Resumption discards the
+old utterance/output. The test reads track state separately from worker snapshots;
+a worker-published token field is deliberately stale during the stall and cannot
+be used as a live guard observation. Identity/preferences and original microphone
+permission are preserved. See the [implementation record](adr/adr-4-implementation.md#live-hold-to-talk-and-owned-speech-playback--6-december-2026)
+for exact build evidence and remaining work. This remains the audio interaction
+slice: external-model/director decisions, camera/web tools, physical voice quality,
+route/focus matrices, whole-process/platform freezes and sustained costs are open.
+
+
+## ADR-4 portable director contract — 6 December 2026
+
+Eleven new differential test groups compare 177 C++ contract vectors against
+unchanged `activity.py`/`llm.py`: normalized choices, schema/tool authority,
+reply binding, bounds, current-activity guards and exact scripted/offline
+fallbacks. The full shared host runner passes 32 suites; five existing suites
+need permission for isolated local test sockets and pass on that rerun. Original
+sandbox-denial and final reports are retained in the implementation evidence.
+This contract owns no network or runtime/action authority and is not yet wired
+into the installed Android app. Android transport and attention/director
+integration remain open in the [parity ledger](adr/adr-4-implementation.md).
+
+
+## ADR-4 portable attention actor and Android JNI — 6 December 2026
+
+Twenty-four differential groups compare 1008 full attention snapshots and invalid
+persistent-state boundaries against unchanged `activity.py`. The Android JNI
+bridge matches 13 fixed public timelines/212 snapshots on the OnePlus, with 12
+device ownership/continuity checks. The same APK passes the 46 live conversation
+regression checks, assembly/lint and 16 KiB ZIP alignment. The full shared host
+runner passes 33 suites, including the targeted final episode-provenance case.
+
+The proof uses standalone actors, not live character or hardware authority;
+actual identity/preferences/permissions and live face continuity remain intact.
+The [implementation record](adr/adr-4-implementation.md#portable-attention-actor-and-android-jni--6-december-2026)
+records exact artifact/evidence and boundaries. Application network transport,
+source/body/checkpoint integration and foreground scheduling remain open. Existing
+server preflight checked only its model list, not an Android model-backed turn.
 
 ## ADR-2 firefly slice — 29 November 2026
 

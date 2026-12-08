@@ -4,9 +4,11 @@ An experimental pocket companion: expressive eyes, responsive touch, a breathing
 purr, and small reactions to the world around it. Conversation and practical
 help live behind the companion's face, rather than replacing it.
 
-**Only proven on a Fairphone 4 running Ubuntu Touch 24.04-1.6.** This is a
+**The Fairphone 4 running Ubuntu Touch 24.04-1.6 remains the full reference implementation.** This is a
 foreground prototype, installed as user-owned files and an app-drawer launcher.
-It is not a production release, a Click package, or a supported Android app.
+It is not a production release or a Click package. A native Android development
+app now builds and runs on the OnePlus IN2017; full Fairphone parity remains
+in progress under [ADR-4](docs/adr/adr-4-implementation.md).
 The earlier Raspberry Pi implementation is no longer included.
 
 ![Pip’s original procedural expressions](docs/images/face-demo.gif)
@@ -82,7 +84,8 @@ or development packages are installed on the phone.
 | Fairphone 4, Ubuntu Touch 24.04-1.6, ARM64 | Tested app target; Python 3.12.3, working camera/audio/sensors |
 | Other Ubuntu Touch phones or releases | Untested; Qt camera, audio, feedback, and sensor behavior may differ |
 | postmarketOS / desktop Linux | Shared behavior code is reusable; frontend, audio, and device integration need adaptation |
-| Android / iOS | No native app or supported build path included |
+| Android | [Native development build](companion/android/README.md): face/touch, shared learning, atomic checkpoints, three independent activities, purr, nonverbal output, environmental sensing and opt-in local face/palm/sound awareness run on OnePlus IN2017, Android 13; offline recognition and Amy/eSpeak synthesis also support live hold-to-talk and owned speech playback; model/director conversation, physical evaluation and full parity remain in progress under [ADR-4](docs/adr/adr-4.md) |
+| iOS | No native app or supported build path included |
 | Background / locked-screen operation | Out of scope; camera/listening ends when the app loses foreground activity |
 
 Presentation has measured near 60 fps on the tested phone. Camera preview timing
@@ -104,6 +107,7 @@ thresholds and self-noise handling remain unverified.
 | [Architecture and data](docs/ARCHITECTURE.md) | Face/mind/voice ownership, attention, cancellation, IPC, persistence and privacy |
 | [Validation and limitations](docs/VALIDATION.md) | Reproducible tests, measured results, platform evidence, remaining work |
 | [Foreground visual awareness](docs/PERCEPTION.md) | Settings, local detectors, contextual gaze, privacy, and remaining physical review |
+| [Android and embodiment independence (ADR-4)](docs/adr/adr-4.md) | Proposed native Android architecture, OnePlus IN2017 inventory, staged parity and character migration |
 | [Acknowledgements](docs/ACKNOWLEDGEMENTS.md) | Design influences, upstream guidance, runtime/model provenance and licensing |
 
 Source lives in `companion/`: shared behavior and the face core, plus the Ubuntu

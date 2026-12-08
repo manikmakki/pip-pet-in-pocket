@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "opencv-4.12.0.aar",
+  "url": "https://repo.maven.apache.org/maven2/org/opencv/opencv/4.12.0/opencv-4.12.0.aar",
+  "bytes": 117745028,
+  "sha256": "f71846a313388d9da667a59be1e921669fcf792d1ba264b3898253ca789bc3f0",
+  "arm64_library_sha256": "144bbc9ad0b0bac4ba58f7d53198aead64379e5314f68200968c703d2c1c14ab",
+  "notices_sdk_url": "https://github.com/opencv/opencv/releases/download/4.12.0/opencv-4.12.0-android-sdk.zip",
+  "notices_sdk_sha256": "fd7f2332331b4eb8b67e55137281cfb16823c9399d90deb9cfa3476783b99e35"
+}

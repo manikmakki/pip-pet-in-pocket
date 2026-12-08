@@ -1,0 +1,108 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.pipcompanion.android'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    ndkVersion '28.2.13676358'
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        applicationId 'org.pipcompanion.android.test'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+    sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('native-libs')]
+    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('pip-assets'),layout.buildDirectory.dir('pip-vocal-assets'),layout.buildDirectory.dir('pip-vision-assets'),layout.buildDirectory.dir('pip-speech-assets'),layout.buildDirectory.dir('pip-tts-assets'),layout.buildDirectory.dir('pip-director-assets'),layout.buildDirectory.dir('pip-web-assets')]
+}
+
+def webAssets = tasks.register('preparePipWeb', Exec) {
+    inputs.files(rootProject.file('prepare-web-assets.py'),rootProject.file('prepare_asset_support.py'),rootProject.file('web-runtime.json'))
+    inputs.file(rootProject.file('.asset-cache/jsoup-1.24.1.jar'))
+    inputs.file(rootProject.file('licenses/web/DDGS-LICENSE.md'))
+    outputs.dir(layout.buildDirectory.dir('web'))
+    outputs.dir(layout.buildDirectory.dir('pip-web-assets'))
+    commandLine 'python3',rootProject.file('prepare-web-assets.py').absolutePath,
+        '--output',layout.buildDirectory.get().asFile.absolutePath
+}
+dependencies { implementation files(layout.buildDirectory.file('web/jsoup.jar')).builtBy(webAssets) }
+tasks.named('preBuild').configure { dependsOn webAssets }
+
+def directorAssets = tasks.register('preparePipDirector', Exec) {
+    inputs.files(rootProject.file('prepare-director-assets.py'),file('../../llm.py'),file('../../activity.py'))
+    outputs.dir(layout.buildDirectory.dir('pip-director-assets'))
+    commandLine 'python3',rootProject.file('prepare-director-assets.py').absolutePath,
+        '--output',layout.buildDirectory.dir('pip-director-assets').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn directorAssets }
+
+def ttsBuild = tasks.register('preparePipTts', Exec) {
+    inputs.files(rootProject.file('prepare-tts-assets.py'),rootProject.file('prepare_asset_support.py'),rootProject.file('tts-runtime.json'))
+    inputs.files(fileTree(rootProject.file('.asset-cache')),fileTree(rootProject.file('licenses/tts')))
+    outputs.dir(layout.buildDirectory.dir('tts'))
+    outputs.dir(layout.buildDirectory.dir('pip-tts-assets'))
+    commandLine 'python3',rootProject.file('prepare-tts-assets.py').absolutePath,
+        '--output',layout.buildDirectory.get().asFile.absolutePath
+}
+
+def speechBuild = tasks.register('preparePipSpeech', Exec) {
+    inputs.files(rootProject.file('prepare-speech-assets.py'),rootProject.file('prepare_asset_support.py'),rootProject.file('speech-runtime.json'))
+    inputs.files(fileTree(rootProject.file('.asset-cache')),fileTree(rootProject.file('licenses/vosk')),
+        rootProject.file('../fairphone/speech-assets/foundation-manifest.json'))
+    outputs.dir(layout.buildDirectory.dir('speech'))
+    outputs.dir(layout.buildDirectory.dir('pip-speech-assets'))
+    commandLine 'python3',rootProject.file('prepare-speech-assets.py').absolutePath,
+        '--output',layout.buildDirectory.get().asFile.absolutePath
+}
+
+def visionBuild = tasks.register('preparePipVision', Exec) {
+    inputs.files(rootProject.file('prepare-vision-assets.py'),rootProject.file('opencv-runtime.json'))
+    inputs.files(fileTree(rootProject.file('.asset-cache')),fileTree(rootProject.file('licenses')),
+        fileTree('../../fairphone/vision-assets'))
+    outputs.dir(layout.buildDirectory.dir('opencv'))
+    outputs.dir(layout.buildDirectory.dir('pip-vision-assets'))
+    commandLine 'python3',rootProject.file('prepare-vision-assets.py').absolutePath,
+        '--output',layout.buildDirectory.get().asFile.absolutePath
+}
+
+def nativeBuild = tasks.register('buildNative', Exec) {
+    dependsOn visionBuild, speechBuild, ttsBuild
+    inputs.files(fileTree('../../native'), fileTree('src/main/cpp'))
+    inputs.files(fileTree('../../core'))
+    inputs.file(rootProject.file('build-native.sh'))
+    outputs.dir(layout.buildDirectory.dir('native-libs'))
+    commandLine 'sh', rootProject.file('build-native.sh').absolutePath,
+        layout.buildDirectory.get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn nativeBuild }
+
+def assetsBuild = tasks.register('preparePipAssets', Exec) {
+    inputs.files('../../personality.json', '../../environment-policy.json', '../../clips/hello.json', '../../compile-clip.py',
+        '../../core/third_party/nlohmann/LICENSE.MIT')
+    outputs.dir(layout.buildDirectory.dir('pip-assets'))
+    doFirst {
+        def destination = layout.buildDirectory.dir('pip-assets').get().asFile
+        destination.mkdirs()
+        copy { from '../../personality.json'; into destination }
+        copy { from '../../environment-policy.json'; into destination }
+        copy {
+            from '../../core/third_party/nlohmann/LICENSE.MIT'
+            into new File(destination, 'licenses')
+            rename { 'nlohmann-json.txt' }
+        }
+    }
+    commandLine 'python3', file('../../compile-clip.py').absolutePath,
+        file('../../clips/hello.json').absolutePath,
+        layout.buildDirectory.file('pip-assets/hello.faceclip').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn assetsBuild }
+
+def vocalsBuild = tasks.register('preparePipVocals', Exec) {
+    inputs.file(rootProject.file('prepare-vocal-assets.py'))
+    inputs.files(fileTree('../../fairphone/vocal-assets') { include '*.wav', 'manifest.json', 'LICENSE.txt' })
+    outputs.dir(layout.buildDirectory.dir('pip-vocal-assets'))
+    commandLine 'python3', rootProject.file('prepare-vocal-assets.py').absolutePath,
+        layout.buildDirectory.dir('pip-vocal-assets').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn vocalsBuild }

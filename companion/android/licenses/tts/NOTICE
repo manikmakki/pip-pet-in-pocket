@@ -1,0 +1,22 @@
+Pip's local voice uses the unchanged en_US-amy-low Piper model/configuration/model
+card and eSpeak data from its Fairphone speech manifest. See tts-runtime.json for
+all source URLs, versions, hashes and build provenance.
+
+Amy/Piper phonemization follows Piper 1.8.0 (GPL-3.0), using eSpeak-ng commit
+724808c5a83f9ef95fdd0db886ba7ba537ff224a and the exact data in the original
+Piper 1.8.0 ARM64 wheel. No Linux executable library from that wheel is packaged.
+https://github.com/OHF-Voice/piper1-gpl/tree/v1.8.0
+
+The fallback builds eSpeak-ng 1.51 from source and retains the original Ubuntu
+1.51 compiled dictionaries, en-us voice and 155 WPM. Native eSpeak implementations
+are private to separate libraries. No system TTS service is involved.
+https://github.com/espeak-ng/espeak-ng
+
+Official ONNX Runtime 1.32.0 Android ARM64 provides CPU inference. Its license and
+third-party notices are preserved from the matching official 1.32.0 wheel. Linux
+runtime libraries from the wheel are not packaged.
+https://github.com/microsoft/onnxruntime
+
+Sonic source is pinned to eSpeak's specified upstream commit for offline CMake
+configuration. Piper phonemization disables Sonic and audio device output.
+Applicable upstream GPL, Unicode, BSD and Apache notices accompany this file.

@@ -1,0 +1,4 @@
+{
+    global: Java_org_pipcompanion_android_Native*;
+    local: *;
+};
